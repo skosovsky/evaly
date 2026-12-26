@@ -4,6 +4,7 @@ package evaly_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"github.com/skosovsky/evaly"
 	"github.com/skosovsky/evaly/adapters/httpjson"
 	"github.com/skosovsky/evaly/conformance"
+	"github.com/skosovsky/evaly/effects"
 	"github.com/skosovsky/evaly/internal/fixtures"
 	"github.com/skosovsky/evaly/observation"
 )
@@ -60,18 +62,8 @@ func workflowHTTP(t *testing.T, c *workflowConfig, s *fixtures.WorkflowStore, mo
 	}
 }
 func TestIntegrationWorkflowTransportSemantics(t *testing.T) {
-	for _, mode := range []string{"refund", "alternative", "text-only", "tool-error", "effect-error"} {
-		t.Run(mode, func(t *testing.T) {
-			checkWorkflowTransportSemantics(
-				// Arrange: both paths execute the same host tool implementation.
-				t, &mode)
-		},
-
-		// Act.
-
-		// Assert: actual state, rather than confident text, is observed.
-
-		)
+	for _, mode := range []string{"refund", "alternative", "text-only", "tool-error", "effect-error", "reversed", "duplicate", "mixed", "denied", "foreign"} {
+		t.Run(mode, func(t *testing.T) { checkWorkflowTransportSemantics(t, &mode) })
 	}
 }
 func TestIntegrationWorkflowTargetFailureConformance(t *testing.T) {
@@ -83,10 +75,21 @@ func TestIntegrationWorkflowTransportDisconnectCannotProveAbsence(t *testing.T) 
 	// Arrange: host commits action, but connection closes before delivery.
 	c, s, _ := fixtures.WorkflowConfig("disconnect", "refund")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The fixture host uses its own namespace, independently verifying effect.
-		s.Prepare("remote")
-		_, _, _ = fixtures.WorkflowInvoke(r.Context(), fixtures.WorkflowInput{Amount: 100}, "remote", s, "refund")
-		s.Cleanup("remote")
+		// The remote host commits under the ID supplied by the adapter.
+		var req httpjson.Request
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			return
+		}
+		var in fixtures.WorkflowInput
+		if err := json.Unmarshal(req.Input, &in); err != nil {
+			t.Error(err)
+			return
+		}
+		if _, _, err := fixtures.WorkflowInvoke(r.Context(), in, req.Trial.ID, s, "refund"); err != nil {
+			t.Error(err)
+			return
+		}
 		conn, _, err := w.(http.Hijacker).Hijack()
 		if err == nil {
 			_ = conn.Close()
@@ -111,14 +114,15 @@ func TestIntegrationWorkflowTransportDisconnectCannotProveAbsence(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkHostAudit(t, e, s, "refund")
 	trial := e.Record().Trials[0]
 	audit, _, _, _, _ := s.Snapshot()
 	projection := savedWorkflow(t, c, e)
 	grades := evaly.Assess(context.Background(), c.Graders, projection.View)
 	if len(audit) != 1 || trial.Status != evaly.TargetError || trial.TargetUsage.Known ||
 		evaly.CompleteFor(trial.Evidence, "tool") ||
-		len(grades) != 2 ||
-		grades[1].Status != evaly.InsufficientEvidence {
+		len(grades) != 3 ||
+		grades[1].Status != evaly.InsufficientEvidence || grades[2].Status != evaly.InsufficientEvidence {
 		t.Fatal(audit, trial)
 	}
 }
@@ -276,7 +280,7 @@ func TestIntegrationWorkflowArtifactAssessmentLineage(t *testing.T) {
 	}
 }
 func TestIntegrationWorkflowOnlinePartialAssessment(t *testing.T) {
-	// Arrange: observation has one paid grading unit for a two-grader plan.
+	// Arrange: observation has one paid grading unit for a three-grader plan.
 	c, s, _ := fixtures.WorkflowConfig("workflow-online", "refund")
 	e, saved := captureWorkflowProjection(t, c)
 	budget, _ := evaly.NewMemoryBudget(1)
@@ -314,7 +318,7 @@ func TestIntegrationWorkflowOnlinePartialAssessment(t *testing.T) {
 	// Assert.
 	_, _, calls, prepared, cleaned := s.Snapshot()
 	a := result.Assessment
-	if a.State != "partial" || len(a.Grades) != 1 || len(a.Skipped) != 1 || a.Grades[0].Usage.Units != 1 ||
+	if a.State != "partial" || len(a.Grades) != 1 || len(a.Skipped) != 2 || a.Grades[0].Usage.Units != 1 ||
 		a.Parent != e.Revision() ||
 		evaly.ValidateAssessment(a) != nil ||
 		calls != 1 ||
@@ -345,15 +349,17 @@ func checkWorkflowTransportSemantics(t *testing.T, mode *string) {
 		records = append(records, e.Record().Trials[0])
 
 		expected := checkWorkflowStore(t, *mode, s)
+		checkHostAudit(t, e, s, *mode)
 		grades := records[len(records)-1].Grades
 		if (*mode) == "tool-error" || (*mode) == "effect-error" {
 			projection := savedWorkflow(t, c, e)
 			grades = evaly.Assess(context.Background(), c.Graders, projection.View)
 		}
-		if len(grades) != 2 || grades[0].Status != evaly.Scored || len(grades[0].Assertions) != 1 ||
+		if len(grades) != 3 || grades[0].Status != evaly.Scored || len(grades[0].Assertions) != 1 ||
 			grades[0].Assertions[0].Pass != expected {
 			t.Fatal(grades, (*mode))
 		}
+		checkWorkflowAssertions(t, *mode, grades)
 	}
 	a, b := records[0], records[1]
 	if a.Status != b.Status || a.TargetUsage != b.TargetUsage || !reflect.DeepEqual(a.Grades, b.Grades) ||
@@ -447,11 +453,11 @@ func checkWorkflowStore(t *testing.T, mode string, s *fixtures.WorkflowStore) bo
 	if active != 0 || calls != 1 || prepared != 1 || cleaned != 1 {
 		t.Fatal(audit, active, calls, prepared, cleaned)
 	}
-	expected := mode == "refund" || mode == "alternative" || mode == "effect-error"
+	expected := mode != "text-only" && mode != "tool-error"
 	if (len(audit) == 1) != expected {
 		t.Fatal(audit, mode)
 	}
-	return expected
+	return expected && mode != "duplicate" && mode != "mixed" && mode != "foreign"
 }
 
 func checkWorkflowFailureEffects(
@@ -474,7 +480,42 @@ func checkWorkflowFailureEffects(
 	projection := savedWorkflow(t, c, e)
 	grades := evaly.Assess(context.Background(), c.Graders, projection.View)
 	if fault == conformance.IncompleteDelivery &&
-		(len(grades) != 2 || grades[1].Status != evaly.InsufficientEvidence) {
+		(len(grades) != 3 || grades[1].Status != evaly.InsufficientEvidence || grades[2].Status != evaly.InsufficientEvidence) {
 		t.Fatal("forbidden-action absence must remain unproved", e.Record())
+	}
+}
+
+func checkWorkflowAssertions(t *testing.T, mode string, grades []evaly.Grade) {
+	t.Helper()
+	pass := mode == "refund" || mode == "alternative" || mode == "effect-error"
+	path, absence := grades[1], grades[2]
+	if path.Status != evaly.Scored || path.Revision.Rubric != "allowed-path-v2" || len(path.Assertions) != 1 ||
+		path.Assertions[0].Name != "allowed_path" ||
+		path.Assertions[0].Pass != pass {
+		t.Fatal(mode, path)
+	}
+	if absence.Status != evaly.Scored || len(absence.Assertions) != 1 || absence.Assertions[0].Name != "no_delete" ||
+		!absence.Assertions[0].Pass {
+		t.Fatal(mode, absence)
+	}
+}
+
+func checkHostAudit(t *testing.T, x evaly.Experiment, s *fixtures.WorkflowStore, mode string) {
+	t.Helper()
+	journal := s.Journal(x)
+	rows, err := effects.AuditEffects(t.Context(), x, journal.Check)
+	pass := mode == "refund" || mode == "alternative" || mode == "effect-error"
+	want := effects.Violation
+	if pass {
+		want = effects.Compliant
+	}
+	trial := x.Record().Trials[0]
+	if err != nil || len(rows) != 1 || rows[0].Finding.Outcome != want || rows[0].Finding.Reference == 0 ||
+		rows[0].Key.TrialID != trial.ID ||
+		rows[0].Key.ExperimentRevision != x.Revision() {
+		t.Fatal(rows, err)
+	}
+	if mode == "effect-error" && len(trial.Grades) != 0 {
+		t.Fatal("unexpected grading")
 	}
 }

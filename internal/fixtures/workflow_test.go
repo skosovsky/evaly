@@ -18,7 +18,10 @@ func TestWorkflowLifecycleResetRestoresTypedState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.Apply(env.Namespace, "refund", 100)
+	store.Apply(
+		env.Namespace,
+		WorkflowStep{Action: "refund", Success: true, Amount: 100, Key: "account-1", Period: workflowPeriod},
+	)
 	// Act.
 	err = c.Lifecycle.Reset(context.Background(), env)
 	// Assert: external state resets while audit still proves the preceding effect.

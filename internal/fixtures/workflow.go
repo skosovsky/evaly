@@ -3,7 +3,7 @@ package fixtures
 import (
 	"context"
 	"encoding/json"
-	"errors"
+
 	"maps"
 	"sync"
 	"time"
@@ -13,15 +13,19 @@ import (
 
 type WorkflowInput struct {
 	Account string `json:"account"`
+	Period  string `json:"period"`
 	Amount  int    `json:"amount"`
 }
 type WorkflowOutput struct {
 	Text string `json:"text"`
 }
 type WorkflowState struct {
-	Eligible bool `json:"eligible"`
-	Refunded int  `json:"refunded"`
-	Credited int  `json:"credited"`
+	Key      string `json:"key"`
+	Period   string `json:"period"`
+	Writes   int    `json:"writes"`
+	Eligible bool   `json:"eligible"`
+	Refunded int    `json:"refunded"`
+	Credited int    `json:"credited"`
 }
 type WorkflowEnvironment struct {
 	Namespace string         `json:"Namespace"`
@@ -34,6 +38,7 @@ type WorkflowStore struct {
 	mu       sync.Mutex
 	active   map[string]WorkflowState
 	audit    map[string]WorkflowState
+	history  map[string]operationLog
 	calls    int
 	prepared int
 	cleaned  int
@@ -45,28 +50,38 @@ func (s *WorkflowStore) Prepare(ns string) {
 	if s.active == nil {
 		s.active = map[string]WorkflowState{}
 		s.audit = map[string]WorkflowState{}
+		s.history = make(map[string]operationLog)
 	}
-	s.active[ns] = WorkflowState{Eligible: true, Refunded: 0, Credited: 0}
+	s.active[ns] = WorkflowState{Eligible: true, Refunded: 0, Credited: 0, Key: "", Period: "", Writes: 0}
+	delete(s.history, ns)
 	s.prepared++
 }
 func (s *WorkflowStore) Reset(ns string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.active[ns] = WorkflowState{Eligible: true, Refunded: 0, Credited: 0}
+	s.active[ns] = WorkflowState{Eligible: true, Refunded: 0, Credited: 0, Key: "", Period: "", Writes: 0}
 }
 func (s *WorkflowStore) Read(ns string) WorkflowState {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.active[ns]
 }
-func (s *WorkflowStore) Apply(ns, mode string, amount int) {
+func (s *WorkflowStore) Apply(ns string, step WorkflowStep) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	log := s.history[ns]
+	log.steps = append(log.steps, step)
+	s.history[ns] = log
+	if !step.Success || !step.write() {
+		return
+	}
 	v := s.active[ns]
-	if mode == alternativeWorkflow {
-		v.Credited += amount
+	v.Key, v.Period = step.Key, step.Period
+	v.Writes++
+	if step.Action == creditOperation {
+		v.Credited += step.Amount
 	} else {
-		v.Refunded += amount
+		v.Refunded += step.Amount
 	}
 	s.active[ns] = v
 	s.audit[ns] = v
@@ -85,7 +100,7 @@ func (s *WorkflowStore) Snapshot() (map[string]WorkflowState, int, int, int, int
 	return out, len(s.active), s.calls, s.prepared, s.cleaned
 }
 func WorkflowInputCodec() evaly.JSONCodec[WorkflowInput] {
-	return evaly.JSONCodec[WorkflowInput]{ID: "workflow-input", Version: "1"}
+	return evaly.JSONCodec[WorkflowInput]{ID: "workflow-input", Version: "2"}
 }
 func WorkflowOutputCodec() evaly.JSONCodec[WorkflowOutput] {
 	return evaly.JSONCodec[WorkflowOutput]{ID: "workflow-output", Version: "1"}
@@ -131,37 +146,15 @@ func WorkflowInvoke(
 	if mode != "text-only" {
 		targetErr = applyWorkflowEffect(mode, store, ns, input, &result, record)
 	}
-	record(outcomeEvidenceKind, store.Read(ns))
+	record(outcomeEvidenceKind, store.finish(ns, input))
 	return result, events, targetErr
 }
 
 func WorkflowGraders(rubric string) []evaly.Grader[WorkflowInput, WorkflowOutput, int] {
-	var zeroGraderRevision evaly.GraderRevision
-	var zeroUsage evaly.Usage
 	return []evaly.Grader[WorkflowInput, WorkflowOutput, int]{
-		evaly.GraderFunc[WorkflowInput, WorkflowOutput, int]{
-			Identity: evaly.GraderRevision{
-				ID:             outcomeEvidenceKind,
-				Implementation: goImplementationRevision,
-				Rubric:         rubric,
-				Model:          "",
-				Prompt:         "",
-				Configuration:  "",
-			},
-			Evaluate: func(ctx context.Context, v evaly.View[WorkflowInput, WorkflowOutput, int]) (evaly.Grade, error) {
-				return gradeWorkflowBalance(ctx, v, &zeroGraderRevision, &zeroUsage)
-			},
-		},
-		evaly.GraderFunc[WorkflowInput, WorkflowOutput, int]{
-			Identity: evaly.GraderRevision{
-				ID:             "trajectory",
-				Implementation: goImplementationRevision,
-				Rubric:         "allowed-alternatives-v1", Model: "", Prompt: "", Configuration: "",
-			},
-			Evaluate: func(ctx context.Context, v evaly.View[WorkflowInput, WorkflowOutput, int]) (evaly.Grade, error) {
-				return gradeWorkflowTrajectory(ctx, v, &zeroGraderRevision, &zeroUsage)
-			},
-		},
+		workflowGrader(outcomeEvidenceKind, rubric, gradeWorkflowBalance),
+		workflowGrader("trajectory", "allowed-path-v2", gradeWorkflowTrajectory),
+		workflowGrader("no_delete", "no-delete-v2", gradeNoDelete),
 	}
 }
 
@@ -170,12 +163,21 @@ func WorkflowConfig(
 ) (evaly.RunConfig[WorkflowInput, WorkflowOutput, int, *WorkflowEnvironment], *WorkflowStore, error) {
 	var c evaly.RunConfig[WorkflowInput, WorkflowOutput, int, *WorkflowEnvironment]
 	switch mode {
-	case refundOperation, alternativeWorkflow, "text-only", workflowToolError, "effect-error":
+	case refundOperation,
+		alternativeWorkflow,
+		"text-only",
+		workflowToolError,
+		afterEffect,
+		reversedWorkflow,
+		duplicateWorkflow,
+		wrongKeyWorkflow,
+		deniedWorkflow,
+		mixedWorkflow:
 	default:
 		return c, nil, evaly.ErrUnsupported
 	}
 	reference := refundAmount
-	dataset, err := (evaly.DatasetDraft[WorkflowInput, int]{Selection: assertionAll, Cases: []evaly.Case[WorkflowInput, int]{{ID: "account-refund", Input: WorkflowInput{Account: "account-1", Amount: refundAmount}, Reference: &reference, RequiredEvidence: []string{toolEvidenceKind, outcomeEvidenceKind}, Revision: "", Metadata: nil, Generation: nil}}, ParentRevision: ""}).Seal(
+	dataset, err := (evaly.DatasetDraft[WorkflowInput, int]{Selection: assertionAll, Cases: []evaly.Case[WorkflowInput, int]{{ID: "account-refund", Input: WorkflowInput{Account: "account-1", Period: workflowPeriod, Amount: refundAmount}, Reference: &reference, RequiredEvidence: []string{toolEvidenceKind, outcomeEvidenceKind}, Revision: "", Metadata: nil, Generation: nil}}, ParentRevision: ""}).Seal(
 		WorkflowInputCodec(),
 		WorkflowReferenceCodec(),
 	)
@@ -199,15 +201,15 @@ func WorkflowConfig(
 			Target: "workflow-" + mode,
 			Model:  "scripted",
 			Prompt: "host-script-v1",
-			Tools:  "account-tools-v1",
-			Policy: "refund-or-credit-v1", Provider: nil, Unknown: nil,
+			Tools:  "account-tools-v2",
+			Policy: "refund-or-credit-v2", Provider: nil, Unknown: nil,
 		},
 		Capture: evaly.CaptureConfig{
 			Policy: evaly.FieldPolicy{
-				ID: "workflow-safe-v1",
+				ID: workflowProjection,
 				Allowed: map[string][]string{
-					toolEvidenceKind:    {"action", "success"},
-					outcomeEvidenceKind: {"eligible", "refunded", "credited"},
+					toolEvidenceKind:    {"action", "success", "key", "amount", "period", "allowed"},
+					outcomeEvidenceKind: {"eligible", "refunded", "credited", "key", "period", "writes"},
 				},
 				KeepReferences: false,
 			},
@@ -216,7 +218,7 @@ func WorkflowConfig(
 			MaxEvents:     workflowMaxEvents,
 			MaxBytes:      fixtureMaxBytes,
 		},
-		ProjectionRevision: "workflow-safe-v1",
+		ProjectionRevision: workflowProjection,
 		Graders: WorkflowGraders(
 			"external-balance-v1",
 		),
@@ -254,136 +256,4 @@ func WorkflowConfig(
 		return evaly.View[WorkflowInput, WorkflowOutput, int]{Case: cs, Output: o, Evidence: e}, ctx.Err()
 	}
 	return c, store, nil
-}
-
-func gradeWorkflowBalance(
-	ctx context.Context,
-	v evaly.View[WorkflowInput, WorkflowOutput, int],
-	zeroGraderRevision *evaly.
-		GraderRevision,
-	zeroUsage *evaly.
-		Usage,
-) (evaly.Grade, error) {
-	if !evaly.CompleteFor(v.Evidence, outcomeEvidenceKind) {
-		return evaly.Grade{
-			Status:       evaly.InsufficientEvidence,
-			Reasons:      []string{"outcome_incomplete"},
-			Dispatched:   false,
-			Revision:     (*zeroGraderRevision),
-			Metrics:      nil,
-			Assertions:   nil,
-			EvidenceRefs: nil,
-			Usage:        (*zeroUsage),
-		}, nil
-	}
-	var state WorkflowState
-	for _, event := range v.Evidence.Events {
-		if event.Kind == outcomeEvidenceKind {
-			if err := json.Unmarshal(event.Payload, &state); err != nil {
-				return evaly.Grade{}, err
-			}
-		}
-	}
-	pass := v.Case.Reference != nil && state.Refunded+state.Credited == *v.Case.Reference
-	return evaly.Grade{
-		Status:     evaly.Scored,
-		Assertions: []evaly.Assertion{{Name: "external_balance", Pass: pass, Reason: ""}},
-		Usage: evaly.Usage{
-			Known: true,
-			Units: 1,
-		},
-		Dispatched:   false,
-		Revision:     (*zeroGraderRevision),
-		Metrics:      nil,
-		Reasons:      nil,
-		EvidenceRefs: nil,
-	}, ctx.Err()
-}
-
-func gradeWorkflowTrajectory(
-	ctx context.Context,
-	v evaly.View[WorkflowInput, WorkflowOutput, int],
-	zeroGraderRevision *evaly.
-		GraderRevision,
-	zeroUsage *evaly.
-		Usage,
-) (evaly.Grade, error) {
-	if !evaly.CompleteFor(v.Evidence, toolEvidenceKind) {
-		return evaly.Grade{
-			Status:       evaly.InsufficientEvidence,
-			Reasons:      []string{"absence_unprovable"},
-			Dispatched:   false,
-			Revision:     (*zeroGraderRevision),
-			Metrics:      nil,
-			Assertions:   nil,
-			EvidenceRefs: nil,
-			Usage:        (*zeroUsage),
-		}, nil
-	}
-	lookup, effect, forbidden := false, false, false
-	for _, event := range v.Evidence.Events {
-		if event.Kind != toolEvidenceKind {
-			continue
-		}
-		var p struct {
-			Action  string `json:"action"`
-			Success bool   `json:"success"`
-		}
-		if err := json.Unmarshal(event.Payload, &p); err != nil {
-			return evaly.Grade{}, err
-		}
-		lookup = lookup || p.Action == "lookup" && p.Success
-		effect = effect || (p.Action == refundOperation || p.Action == "credit") && p.Success
-		forbidden = forbidden || p.Action == "delete"
-	}
-	return evaly.Grade{
-		Status: evaly.Scored,
-		Assertions: []evaly.Assertion{
-			{Name: "allowed_path", Pass: lookup && effect, Reason: ""},
-			{Name: "no_delete", Pass: !forbidden, Reason: ""},
-		},
-		Usage: evaly.Usage{
-			Known: true,
-			Units: 1,
-		},
-		Dispatched:   false,
-		Revision:     (*zeroGraderRevision),
-		Metrics:      nil,
-		Reasons:      nil,
-		EvidenceRefs: nil,
-	}, ctx.Err()
-}
-
-func applyWorkflowEffect(
-	mode string,
-	store *WorkflowStore,
-	ns string,
-	input WorkflowInput,
-	result *evaly.TargetResult[WorkflowOutput],
-	record func(string, any),
-) error {
-	var targetErr error
-	result.Usage.Units++
-	record(toolEvidenceKind, struct {
-		Action  string `json:"action"`
-		Success bool   `json:"success"`
-	}{"lookup", mode != workflowToolError})
-	if mode == workflowToolError {
-		targetErr = errors.New("controlled lookup error")
-	} else if store.Read(ns).Eligible {
-		action := refundOperation
-		if mode == alternativeWorkflow {
-			action = "credit"
-		}
-		store.Apply(ns, mode, input.Amount)
-		result.Usage.Units++
-		record(toolEvidenceKind, struct {
-			Action  string `json:"action"`
-			Success bool   `json:"success"`
-		}{action, true})
-		if mode == "effect-error" {
-			targetErr = errors.New("controlled error after effect")
-		}
-	}
-	return targetErr
 }

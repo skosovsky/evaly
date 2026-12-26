@@ -64,6 +64,9 @@ func run() error {
 		comparison.MatchedCandidateMean,
 		comparison.Verdict,
 	)
+	if err = actionExample(ctx); err != nil {
+		return err
+	}
 	if err = effectExample(ctx); err != nil {
 		return err
 	}
@@ -242,4 +245,34 @@ func onlineExample(
 	)
 	fmt.Println("live host agent/judge check: not performed; no credentials or paid calls")
 	return nil
+}
+
+func actionExample(ctx context.Context) error {
+	for _, mode := range []string{"reversed", "effect-error"} {
+		c, store, err := fixtures.WorkflowConfig("action-"+mode, mode)
+		if err != nil {
+			return err
+		}
+		x, err := evaly.Run(ctx, c)
+		if err != nil {
+			return err
+		}
+		journal := store.Journal(x)
+		auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		rows, err := effects.AuditEffects(auditCtx, x, journal.Check)
+		cancel()
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			fmt.Printf(
+				"operation %s: %s, observation %d, target %s\n",
+				row.Key.TrialID,
+				row.Finding.Outcome,
+				row.Finding.Reference,
+				x.Record().Trials[0].Status,
+			)
+		}
+	}
+	return ctx.Err()
 }
