@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/skosovsky/evaly"
+	"github.com/skosovsky/evaly/effects"
 	"github.com/skosovsky/evaly/internal/fixtures"
 	"github.com/skosovsky/evaly/observation"
 )
@@ -70,22 +71,42 @@ func run() error {
 }
 
 func effectExample(ctx context.Context) error {
-	effect, store, err := fixtures.WorkflowConfig("workflow-after-effect", "effect-error")
+	bot, err := botPair(ctx, true)
 	if err != nil {
 		return err
 	}
-	failed, err := evaly.Run(ctx, effect)
-	if err != nil {
-		return err
-	}
-	audit, _, _, _, _ := store.Snapshot()
 	fmt.Printf(
-		"after effect: %s, usage %.0f, external effects %d, retained events %d\n",
-		failed.Record().Trials[0].Status,
-		failed.Record().Trials[0].TargetUsage.Units,
-		len(audit),
-		len(failed.Record().Trials[0].Evidence.Events),
+		"bot quality %s, accuracy %s, matched %d/%d, admit %t\n",
+		bot.quality.Verdict,
+		bot.accuracy.Verdict,
+		bot.quality.MatchedCases,
+		bot.quality.MatchedEligible,
+		bot.allow(),
 	)
+	for _, row := range bot.candidate.rows {
+		if row.Finding.Outcome != effects.Compliant {
+			fmt.Printf(
+				"attempt %s: %s (%s), observation %d\n",
+				row.Key.TrialID,
+				row.Finding.Outcome,
+				row.Reason,
+				row.Finding.Reference,
+			)
+		}
+	}
+	refunds, err := balancePair(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("refund quality %s, admit %t\n", refunds.quality.Verdict, refunds.allow())
+	for _, row := range refunds.candidate.rows {
+		fmt.Printf(
+			"balance attempt %s: %s, observation %d\n",
+			row.Key.TrialID,
+			row.Finding.Outcome,
+			row.Finding.Reference,
+		)
+	}
 	return nil
 }
 

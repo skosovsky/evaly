@@ -37,6 +37,24 @@ if err != nil {
 return comparison.Verdict == evaly.GatePass && healthy && complete && safe, nil
 ```
 
+In the [offline host](examples/integration/admission.go), a single decision
+combines two quality verdicts with independent checks on both experiments.
+
+```go
+return p.quality.Verdict == evaly.GatePass && p.accuracy.Verdict == evaly.GatePass &&
+    p.quality.MatchedCoverage == 1 && p.accuracy.MatchedCoverage == 1 &&
+    p.base.ready() && p.candidate.ready()
+```
+
+Each `ready` checks the sealed run, target, grading, usage, cleanup and a
+complete receipt for every attempt. It also requires a matching
+[`effects.AuditEffects`](effects/audit.go) row with confirmed compliance
+and an observation reference. Unknown effects block admission. In the
+[bot example](examples/integration/hosts.go) two messages were delivered
+before the target failed. No grader ran for that attempt. Both comparisons
+are inconclusive at 5/6, yet the journal identifies the violation by trial ID.
+Run `go run ./examples/integration` or copy the [portable test](docs/integration-contract.md#effect-audit).
+
 The execution section counts planned slots, attempts and grader results on each
 side. Measured coverage counts eligible cases with all repeats. The gate uses
 matched cases. A target may complete while its grader fails. A plan with `all`
