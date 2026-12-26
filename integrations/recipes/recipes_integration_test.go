@@ -412,7 +412,13 @@ func checkJudgeFailure(t *testing.T, mode string) {
 	if !observed || pass || !grades[0].Usage.Known || grades[0].Usage.Units != 3 {
 		t.Fatalf("judge: %+v", grades)
 	}
-	if (mode == "negative") != scored {
+	want := map[string]evaly.GradeStatus{
+		"negative":    evaly.Scored,
+		"unavailable": evaly.InsufficientEvidence,
+		"error":       evaly.GraderError,
+		"decode":      evaly.GraderError,
+	}
+	if grades[0].Status != want[mode] || (mode == "negative") != scored {
 		t.Fatal("error/unavailable collapsed into negative quality")
 	}
 }
@@ -483,7 +489,7 @@ func checkExportPrivacy(t *testing.T, sampled bool) {
 	check(t, err)
 	observed := 0
 	registry := recipes.LocalRegistry{Recorder: tracker.EvaluationRecorder()}
-	sink := recipes.EvaluationSink{Policy: "private-egress", Deduplicates: true,
+	sink := recipes.EvaluationSink{Policy: "private-egress", BindDelivery: registry.BindDelivery,
 		Project: func(_ context.Context, r recipes.EvaluationRecord) (recipes.EvaluationRecord, error) {
 			if !strings.Contains(r.Evaluation.Provenance.TargetReference, secret) {
 				t.Fatal("fixture missing independent egress input")

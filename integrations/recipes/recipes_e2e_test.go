@@ -29,7 +29,7 @@ func TestE2ERoundtripAndRealEvaluationDelivery(t *testing.T) {
 	check(t, err)
 	registry := recipes.LocalRegistry{Recorder: tracker.EvaluationRecorder()}
 	accepted := 0
-	sink := recipes.EvaluationSink{Policy: "egress", Deduplicates: true,
+	sink := recipes.EvaluationSink{Policy: "egress", BindDelivery: registry.BindDelivery,
 		Project: func(_ context.Context, r recipes.EvaluationRecord) (recipes.EvaluationRecord, error) {
 			r.Evaluation.Reasoning = ""
 			return r, nil

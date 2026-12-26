@@ -105,3 +105,37 @@ conflict even with otelhttp 0.72. A schemaless resource alone leaves the
 query visible on 0.73. For the supported graph, both metry constructors
 must deliver the original query to the handler and emit a server span
 without url.query or the synthetic query marker.
+
+## metry evaluation profile (recipes)
+
+GenAI [0.1.0 evaluation events](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/gen-ai-events.md)
+are checked on exported data. For each measured result expect
+`gen_ai.evaluation.result`, `gen_ai.evaluation.name` and one of
+`gen_ai.evaluation.score.value` (metric, including known zero) or
+`gen_ai.evaluation.score.label` (assertion). Unmeasured grades use a metry
+status with neither score field. metry may bucket names and fingerprint labels.
+These status and privacy conventions are local. No explanation or raw data.
+
+The host captures a trusted AsyncHandle at the operation and authorizes export
+by application scope, experiment ID, frozen revision and trial ID. Bind before
+privacy projection. Mismatched keys abort the entire delivery. No grant or no
+binding keeps the original observation and association IDs without a link.
+Projection can remove the link or an entire association but cannot supply or
+replace identities, measurement or text. metry creates a new root with a span
+link. This is local operation correlation, not event placement on the original
+span or a gen_ai.response.id mapping. No claim of full semantic equivalence.
+Sampling may discard either span. Use original trial evidence and the host
+dispatch journal for effects and spend. Core depends on neither SDK.
+
+For deduplicated delivery combine an atomic BindDelivery with an idempotent
+DeliverOne. Bind the nonempty outer observation ID to a digest of the envelope
+checksum, policy and ordered projected records (including handles) after all
+validation and before any delivery. Reject changed content even if the new
+experiment revision changed every child ID. Retrying the same binding resumes
+child delivery. Without a binder the advertised guarantee is at least once.
+
+BindDelivery must also check and reserve every child ID and digest atomically
+with the batch, including prior individual records and pending reservations.
+Binding does not imply acceptance. A recorder failure can still leave a prefix
+delivered. Delivery and policy IDs must be nonempty valid UTF-8 before JSON
+encoding. Core Export checks the outer ID before cloning.

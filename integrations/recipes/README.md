@@ -91,8 +91,8 @@ Export uses `EvaluationSink` with a required privacy projection and atomic
 trajectory and payloads by design. Each assertion/metric/status has its own
 stable ID. Identity and measurement fields may not be rewritten by projection;
 association/provenance/artifact references may be removed, never replaced with
-foreign identities. Remove the whole association tuple together. Reasoning can be
-redacted. Metric unit/scale/range/direction
+foreign identities. Remove the whole association tuple together. Reasoning must stay
+empty. Metric unit/scale/range/direction
 remain in the host EvaluationRecord sidecar because the telemetry DTO has no
 fields for them. Retain the artifact/sidecar as semantic authority.
 
@@ -112,3 +112,77 @@ fixtures. Missing network/Git/Go prerequisites fail the selected profile. The
 negative result proves the unsupported boundary and does not count as a successful
 stream/evaluation integration. Update source pins only after rerunning the full
 semantic matrix against the intended new source set.
+
+## Moving from standalone scores to operation links
+
+Keep `ProjectEvaluations` for standalone records. For a linked delivery, capture
+`metry.NewAsyncHandle(ctx)` in the actual operation span, record its trial and
+experiment, then seal the entry with the frozen experiment revision. Configure
+`EvaluationSink.Correlation` with an authenticated host scope and a read-only
+`Lookup` that returns the stored `OperationLink` with its original key and
+explicit export grant. Never copy the requested key onto a lookup result.
+Authenticate the artifact's scope before calling Deliver. Scope is external
+to the artifact. Separate registries and journals per tenant, even for identical
+IDs. Treat handle tokens (including trace state) as private trusted data.
+Use Marshal/ParseAsyncHandle with authenticated storage. JSON alone loses the
+opaque handle. Do not log it. Check that trace state is safe to export.
+
+Nil correlation, a missing entry (nil, nil) or no grant leaves original IDs
+intact. A key mismatch or lookup failure aborts the batch. The privacy filter
+runs after binding and may remove the link independently. The host must allowlist
+metric names, units and other retained metadata or reject delivery. Keep the
+same authorized snapshot and policy on retry. Stop if permission is revoked.
+Version the policy for a deliberate new projection. Adding a link under a
+previously accepted ID conflicts with the stored content.
+
+Both metry v0.11.1 and source 4029c9e9 expose a linked root. The
+[profile](../../docs/composition-contract.md#metry-evaluation-profile-recipes)
+checks the link separately from parentage. Sampling can hide the operation or
+its score. A trial ID alone carries no tracing information.
+
+## Usage and acknowledgements
+
+See [Example_usageReport](../../contracttest/testdata/observation/eval_run_test.go)
+for local, single-worker bookkeeping. Before each call commit a unique
+`Dispatch.ID`, action and immutable tariff to the application's transaction
+log. Bind each Claim to that ID. Supply its reservation as OpenClaim until
+settlement, even if dispatch never occurred. Use a synchronized durable log for
+parallel runs. The application verifies experiment ownership, pins revisions
+and authenticates every job, saved view, assessment and claim before building
+a Journal. Regrades use the experiment revision as Source and trial ID as
+Parent. Reusing one job/trial pair conflicts. Report only covers supplied jobs
+and claims. The host must reconcile a crashed job without an artifact separately.
+
+`Journal.Report` counts running targets and dispatched grades even on error.
+Read Totals separately by job (empty for Run), grader flag, unit and conversion
+revision. Unknown is a count. Unbound contains only counts for missing prices.
+Open lists unresolved claims separately and can overlap measured actions.
+Do not add reserves to spend. Totals require exact whole-unit sums representable
+as float64. Overflow or precision loss rejects the report. No prices can be
+reconstructed from spans, summaries or a bare Usage.
+
+The [local ingestion test](ingestion_e2e_test.go) checks score-create HTTP 207
+per event. Retry the unresolved event with unchanged score ID, event ID, name,
+time and value. The [Langfuse migration FAQ](https://langfuse.com/faq/all/deprecated-api-migration)
+distinguishes deprecated reads from score writes. Check the deployed endpoint
+and its receipts yourself. This loopback fixture exercises no remote service,
+authentication or durable retention. The application owns the persistent outbox,
+receipt validation and reconciliation.
+
+## Delivery identity migration
+
+Replace `Deduplicates: true` with `BindDelivery: registry.BindDelivery` and
+`DeliverOne: registry.Deliver` on the same LocalRegistry for local use. A durable
+host must atomically bind the outer delivery ID to the supplied digest after
+validation, reject mismatches with evaly.ErrConflict and resume identical
+batches using idempotent per-record delivery. Keep the binding after partial
+failure. Without BindDelivery the sink advertises at-least-once semantics.
+Use a new delivery ID when changing policy or intentionally exporting another
+revision. Never use a fresh ID merely to retry an uncertain acknowledgement.
+
+BindDelivery receives the outer ID, batch digest and a map of child observation
+IDs to digests. Check existing reservations and already accepted scores, then
+reserve all identities together or none. DeliverOne must respect these same
+reservations, including on direct calls. Mark each child accepted only after
+success. Keep pending reservations across ambiguous responses. Use valid UTF-8
+for policy names, IDs and metric metadata.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"unicode/utf8"
 )
 
 type DeliveryRecord struct {
@@ -34,7 +35,7 @@ func Export(ctx context.Context, s ExportSink, r DeliveryRecord) Delivery {
 		Semantics: "at_least_once_with_possible_duplicates",
 		Reason:    "",
 	}
-	if ValidatePort(s) != nil || r.ObservationID == "" {
+	if ValidatePort(s) != nil || r.ObservationID == "" || !utf8.ValidString(r.ObservationID) {
 		out.Reason = invalidState
 		return out
 	}
