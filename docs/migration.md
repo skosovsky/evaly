@@ -19,6 +19,41 @@ migration. Rebuild/reseal using authoritative source inputs and the current
 contract, or keep the original artifact with the original reader outside evaly.
 An integrity checksum does not establish producer truth or dataset independence.
 
+## Rebuild comparison archives once, offline
+
+Keep the v0.4.3 binary and original store together and take a verified copy.
+Use that binary only to inventory and verify the copy, including comparison
+v3 and search v6. Check each envelope, revision and link to the original
+experiments, objective and gate. Export an inventory with an independently
+approved SHA-256. Include each old ID, envelope checksum and payload revision,
+the old verdict, reasons, exclusions and coverage, both experiment references,
+the full objective identity and the gate including seed. Stop on missing
+inputs, mismatched identity, invalid checksums or unverifiable policy.
+Do not infer a custom ObjectiveFuncs implementation from JSON. The host
+must supply reviewed, deterministic, offline code for the exact revision.
+
+The [offline example](../examples/rebuild/) uses one trusted operator and
+a private local workspace with sibling directories `input` and `rebuilt`.
+Only use immutable, verified copies. No concurrent writers, filesystem aliases
+or network filesystems. The new process treats historical comparison and search
+payloads as opaque. It loads the original experiments, recomputes comparisons
+without running targets or judges, and publishes new IDs into a fresh directory.
+It never modifies experiments, SavedView, Assessment or any historical artifact.
+
+Review every row of the completed ledger before approving its digest out of
+band. Reopen and verify the exact set against both approved digests before
+switching the application. A directory or a partial set of files grants no
+approval. Retry only against the same inventory and matching verified rows.
+Quarantine an incomplete or inconsistent control file, unknown file or damaged
+output and start in a fresh workspace. Never repair a checksum in place.
+Roll back the binary, dependencies and original store together and verify the
+original inventory again. An old pass alone is insufficient for admission.
+
+Keep search v6 with its original reader. A changed decision may change all
+later proposals. Never import its winner or branch history into search v7.
+Run the separate synthetic optimizer example for a fresh history. Any search
+that uses external services needs separate authorization and budget.
+
 ## Numeric values and codecs
 
 Budget units remain finite nonnegative float64. MemoryBudget accounts for the

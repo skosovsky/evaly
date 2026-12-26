@@ -1,0 +1,178 @@
+{
+  "Jobs": [
+    {
+      "Baseline": {
+        "Checksum": "09ae69fe121710018979d94117b0844c2fd1890ce9430e79e019f17cd29022ba",
+        "ID": "gapBase",
+        "Revision": "9df49cf88639b4242b22c6fb03aed2cfb8422132f2e8fc42aaf68165246bc670",
+        "SHA256": "aa8c3881231ad4d173f587953c283675d4640d85e1b23782bc61255cffd58932"
+      },
+      "Before": {
+        "Baseline": {
+          "eligible": 3,
+          "scored": 3,
+          "coverage": 1,
+          "mean_available": true,
+          "mean": 1,
+          "setup_failures": 0,
+          "target_failures": 0,
+          "grader_failures": 0,
+          "cleanup_failures": 0,
+          "excluded": []
+        },
+        "Candidate": {
+          "eligible": 3,
+          "scored": 2,
+          "coverage": 0.6666666666666666,
+          "mean_available": true,
+          "mean": 0.75,
+          "setup_failures": 0,
+          "target_failures": 0,
+          "grader_failures": 0,
+          "cleanup_failures": 0,
+          "excluded": [
+            {
+              "case_id": "b",
+              "reason": "metric_missing"
+            }
+          ]
+        },
+        "Coverage": 0.6666666666666666,
+        "Eligible": 3,
+        "Matched": 2,
+        "Reasons": [],
+        "Verdict": "pass"
+      },
+      "Candidate": {
+        "Checksum": "9ce5fd78fb6cd7fecf7db21af8a1dd0ff44c729bb5b6b67b9741fdcaca5556f0",
+        "ID": "gapCandidate",
+        "Revision": "4c275da545f2c1b5006368e669bca95e16b5bccb2149f2a1a56cb4ead5a4dac2",
+        "SHA256": "ce0a3abfa6d26bff7a8f09616e15792ef977d295bd0c4e992b78db67c632ca2e"
+      },
+      "Old": {
+        "Checksum": "76df703351b72de31be0058540acef3018e07abf993071a47d48826824259671",
+        "ID": "gap",
+        "Revision": "ff877c98b98afc47b1dd4c471404f2c9764150522efdb82edb21762dbf802fb7",
+        "SHA256": "4bf22808c1b5ca6eccb7ee8c41629e16c05e469a248f29f56173c10263200e48"
+      },
+      "Policy": {
+        "version": 2,
+        "objective_kind": "numeric",
+        "objective": {
+          "source_grader": "exact",
+          "source_metric": "fill",
+          "id": "fill",
+          "revision": "1",
+          "unit": "fraction",
+          "scale_revision": "1",
+          "minimum": 0,
+          "maximum": 1,
+          "direction": "higher",
+          "eligibility_revision": "all-declared-v1",
+          "missingness_revision": "all-repeats-required-v1",
+          "aggregation_revision": "repeat-mean-case-mean-v1"
+        },
+        "gate": {
+          "revision": "gate-v1",
+          "minimum_matched_cases": 2,
+          "minimum_matched_coverage": 0.6,
+          "minimum_coverage": 0.6,
+          "quality_threshold": 0.7,
+          "maximum_regression": 0.4,
+          "bootstrap_samples": 100,
+          "seed": 42
+        }
+      }
+    },
+    {
+      "Baseline": {
+        "Checksum": "b96f6c46d1f9d0a6697e04f1f9d256a7c954590846fca50b79c39b596464d8fc",
+        "ID": "hiddenBase",
+        "Revision": "5bfdbaa921061498ffdfe8c09d2f0084ef02f3baee2ece30c13e1725a798c271",
+        "SHA256": "4da0fa31445c830d22bbd64d855a6baea10682036b0d58fd7feaaf16b9b23ba7"
+      },
+      "Before": {
+        "Baseline": {
+          "eligible": 3,
+          "scored": 3,
+          "coverage": 1,
+          "mean_available": true,
+          "mean": 1,
+          "setup_failures": 0,
+          "target_failures": 0,
+          "grader_failures": 0,
+          "cleanup_failures": 0,
+          "excluded": []
+        },
+        "Candidate": {
+          "eligible": 3,
+          "scored": 2,
+          "coverage": 0.6666666666666666,
+          "mean_available": true,
+          "mean": 0.75,
+          "setup_failures": 0,
+          "target_failures": 0,
+          "grader_failures": 0,
+          "cleanup_failures": 0,
+          "excluded": [
+            {
+              "case_id": "b",
+              "reason": "metric_missing"
+            }
+          ]
+        },
+        "Coverage": 0.6666666666666666,
+        "Eligible": 3,
+        "Matched": 2,
+        "Reasons": [],
+        "Verdict": "pass"
+      },
+      "Candidate": {
+        "Checksum": "7cb05ce8d2b9e1ca79ca1fb46abdd1caf69ac63597bf4912edc4dd43ea324ab8",
+        "ID": "hiddenCandidate",
+        "Revision": "872a923be39a5b665e498ddb2be7c0eb3e45fa2aeac22f22a9b410e257f0a482",
+        "SHA256": "c381fcedf8517731dbe168dd453d5e8515403d950e4d4f272970fab186651d04"
+      },
+      "Old": {
+        "Checksum": "e38dc8945e8ede574450d67df109a2e31ce645159812d160a71af72f1da55271",
+        "ID": "hidden",
+        "Revision": "8215a8e519297521caedd28c713c14f85e76129e30ea62366d39eb4d7205e2a3",
+        "SHA256": "bb7c5978dbad54835db497fdfda95649c1d0b22d494448f6ea7b31136e941142"
+      },
+      "Policy": {
+        "version": 2,
+        "objective_kind": "numeric",
+        "objective": {
+          "source_grader": "exact",
+          "source_metric": "fill",
+          "id": "fill",
+          "revision": "1",
+          "unit": "fraction",
+          "scale_revision": "1",
+          "minimum": 0,
+          "maximum": 1,
+          "direction": "higher",
+          "eligibility_revision": "all-declared-v1",
+          "missingness_revision": "all-repeats-required-v1",
+          "aggregation_revision": "repeat-mean-case-mean-v1"
+        },
+        "gate": {
+          "revision": "gate-v1",
+          "minimum_matched_cases": 2,
+          "minimum_matched_coverage": 0.6,
+          "minimum_coverage": 0.6,
+          "quality_threshold": 0.7,
+          "maximum_regression": 0.4,
+          "bootstrap_samples": 100,
+          "seed": 42
+        }
+      }
+    }
+  ],
+  "Search": {
+    "Checksum": "c7796966d1a3128a1672f2f014ae88d8fcdbe0c63cb8abe8599a1a207973a1b2",
+    "ID": "archive",
+    "Revision": "223c03e3ff01fe29e95575c34dbfb2a97759fd1f312916099bd82b55627ee58c",
+    "SHA256": "61e2ba8fe97b813fbd638459bbc08f766c6488b23c34203bb3b6952ead2e136c"
+  }
+}

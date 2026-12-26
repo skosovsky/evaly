@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"time"
@@ -121,6 +122,27 @@ func run[T any](name string, initial, repaired T, offset func(T) int) error {
 	if err != nil {
 		return err
 	}
+	return verifyFresh(name, result, codec)
+}
+
+// This fresh search has its own proposal lineage. No archive is loaded.
+func verifyFresh[T any](name string, result optimizer.Result, codec evaly.Codec[T]) error {
+	raw, err := json.Marshal(result)
+	if err != nil {
+		return err
+	}
+	stored, err := evaly.DecodeWire[optimizer.Result](raw)
+	if err != nil {
+		return err
+	}
+	restored, err := optimizer.RestoreResult(stored, codec)
+	if err != nil {
+		return err
+	}
+	if restored.Version != 7 || restored.Revision != result.Revision || restored.ID != name+"-search" {
+		return evaly.ErrConflict
+	}
+	result = restored
 	if len(result.History) != 2 || result.Winner != result.History[1].Candidate.Revision ||
 		result.History[1].Candidate.ParentRevision != result.History[0].Candidate.Revision {
 		return fmt.Errorf("feedback improvement contract: %+v", result)
