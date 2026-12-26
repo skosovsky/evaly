@@ -43,7 +43,12 @@ jobs:
         run: make lint
       - name: Unit tests
         run: make test
-      - name: Integration tests
+      - name: Verify module manifests
+        run: |
+          make modules | while IFS= read -r module; do
+            (cd "$module" && go mod tidy -diff && go mod verify) || exit "$?"
+          done
+      - name: Integration tests (published, candidate, source, unsupported, flowy MVS)
         run: make test-integration
       - name: End-to-end tests
         run: make test-e2e

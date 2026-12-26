@@ -15,12 +15,19 @@ make test-integration
 make test-e2e
 ```
 
-Development replaces evaly with the current core. The integration consumer matrix
-copies recipes into temporary modules and checks published SDK pins, clean audited
-SDK source SHAs and explicitly unsupported old SDK snapshots. The published lane
-removes all replacements. Source lanes fetch exact Git objects, without sibling
-working trees. All semantic fixtures use deterministic local sources and in-memory
-SDK exporters; credentials and live model quality are outside this proof.
+Development requires evaly v0.4.3 and replaces it with the checkout.
+The tested combination is prompty v0.18.3, metry v0.11.1, OTel v1.48.0
+and otelhttp v0.73.0. Check the final application with `GOWORK=off go list -m all`
+and `go mod graph`. Another import can raise the SDK selected by Go.
+
+The integration matrix tests v0.4.3 with its own archived recipes and the
+candidate with its own packaged tests. Both use external applications without
+replacements. Source checks use exact SDK commits and an indexed copy including
+subpackages and testdata. A flowy fixture reproduces the resource schema conflict
+in metry v0.10.2 on SDK 1.48.0. The supported combination also checks that
+HTTPHandler preserves query parameters for the application while excluding them
+from spans for both New and FromSDK. Verify separate instrumentation independently.
+All transports and exporters are local. No live model credentials are needed.
 See [verification](../../docs/verification.md) for exact source provenance.
 
 Run the streaming example or complete disk/export roundtrip directly:

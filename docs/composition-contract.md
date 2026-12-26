@@ -76,8 +76,32 @@ Source and published dependency matrices run the same semantic tests. No network
 credentials are required. SDK test transports prove contract composition, not
 production service availability or model accuracy.
 
-The source CI matrix pins the audited source SHAs, independently of each SDK's
-moving default branch. A source checkout lacking required SDK protocols is
-explicitly unsupported (consumer command exit 2, semantic fixtures not executed),
-never a successful integration measurement. Published pins still run the full
-suite without replacements. Updating source pins requires full semantic checks.
+## Consumer profiles
+
+| Profile | evaly | prompty | metry | OTel / otelhttp |
+|---|---|---|---|---|
+| Published baseline | all archives v0.4.3, ca22f411d822b734362202f9ca5759d3af7681ef | v0.15.0 | v0.9.0 | 1.47.0 / 0.72.0 |
+| Alignment control | v0.4.3 | v0.17.3 | v0.10.2 | 1.47.0 / 0.72.0 |
+| Local artifacts | v0.5.0-rc.1 in a private proxy | v0.18.3 | v0.11.1 | 1.48.0 / 0.73.0 |
+| Source | indexed core and recipes | 4773765a67a1f259d3998615f51b481185a2a20a | 9e6f2dedd799d4e6b7594388767ac20f055451ef | 1.48.0 / 0.73.0 |
+| Unsupported | indexed core and recipes | 860146dd6e74154abbaad415d9a44e112a05c16d | bd61e299a084880437fc79639c2ea14ad75b54a5 | missing prompty.Stream |
+
+All profiles use GOWORK=off. Archive consumers permit no replacements.
+Only the two source profiles substitute the indexed core and the exact
+SDK checkouts. Development modules require core v0.4.3 with relative
+replacements. Release preparation aligns the three versions in isolation.
+Never use new fixtures to test historical API availability.
+
+Run all 14 original tests and ExampleStreamingTarget under race with
+integration and e2e enabled. Compare discovered packages and results,
+including additions. Skips and setup failures fail verification.
+The unsupported profile must resolve dependencies before rejecting Stream.
+Record the selected graph and tagged dependencies after tidy and after testing.
+OTel includes log, trace, metric, sdk and sdk/metric. Check auto/sdk v1.2.2
+and metric/x v0.70.0 on 1.48.0 (v1.2.1 and v0.69.0 on 1.47.0).
+A direct requirement is a floor. Raising only flowy from v0.14.3 to
+a local v0.14.4-rc.1 with SDK 1.48 must expose the old metry resource
+conflict even with otelhttp 0.72. A schemaless resource alone leaves the
+query visible on 0.73. For the supported graph, both metry constructors
+must deliver the original query to the handler and emit a server span
+without url.query or the synthetic query marker.

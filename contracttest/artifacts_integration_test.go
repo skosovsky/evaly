@@ -40,25 +40,31 @@ func artifactProxy(t *testing.T, source, version, proxy string) []string {
 				t.Fatalf("wrong candidate dependency %s", r.Mod)
 			}
 		}
-		escaped, err := module.EscapePath(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		target := filepath.Join(proxy, escaped, "@v")
-		var archive bytes.Buffer
-		if err := modzip.CreateFromDir(&archive, module.Version{Path: path, Version: version}, base); err != nil {
-			t.Fatal(err)
-		}
-		write(t, filepath.Join(target, version+".zip"), archive.Bytes())
-		write(t, filepath.Join(target, version+".mod"), data)
-		write(
-			t,
-			filepath.Join(target, version+".info"),
-			fmt.Appendf(nil, `{"Version":%q,"Time":"2026-01-01T00:00:00Z"}`, version),
-		)
-		write(t, filepath.Join(target, "list"), []byte(version+"\n"))
+		archiveModule(t, base, path, version, proxy)
 	}
 	return paths
+}
+
+func archiveModule(t *testing.T, base, path, version, proxy string) {
+	t.Helper()
+	data := read(t, filepath.Join(base, "go.mod"))
+	escaped, err := module.EscapePath(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(proxy, escaped, "@v")
+	var archive bytes.Buffer
+	if err := modzip.CreateFromDir(&archive, module.Version{Path: path, Version: version}, base); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(target, version+".zip"), archive.Bytes())
+	write(t, filepath.Join(target, version+".mod"), data)
+	write(
+		t,
+		filepath.Join(target, version+".info"),
+		fmt.Appendf(nil, `{"Version":%q,"Time":"2026-01-01T00:00:00Z"}`, version),
+	)
+	write(t, filepath.Join(target, "list"), []byte(version+"\n"))
 }
 
 func consume(t *testing.T, version string, env []string, paths []string) {
@@ -141,13 +147,20 @@ func checkResolvedModules(t *testing.T, dir string, env []string, paths []string
 
 func TestIntegrationReleaseArtifacts(t *testing.T) {
 	// Arrange: export the current source and prepare only internal manifests.
-	version := "v0.0.999"
+	paths, env, _ := preparedArtifacts(t)
+	// Act / Assert: external Go resolves, compiles and executes prepared artifacts.
+	consume(t, rc, env, paths)
+}
+
+func preparedArtifacts(t *testing.T) ([]string, []string, string) {
+	t.Helper()
+	version := rc
 	source := sourceCandidate(t, repoRoot(t), version)
 	proxy := filepath.Join(t.TempDir(), "proxy")
 	paths := artifactProxy(t, source, version, proxy)
 	uri := (&url.URL{Scheme: "file", Path: filepath.ToSlash(proxy)}).String()
 	// Reuse checksum-verified external download archives while installing our
-	// candidate into a fresh cache. CI has already downloaded every module.
+	// candidate into a fresh cache.
 	cache := command(t, repoRoot(t), nil, "go", "env", "GOMODCACHE")
 	cachedProxy := (&url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(cache, "cache", "download"))}).String()
 	env := []string{
@@ -156,8 +169,7 @@ func TestIntegrationReleaseArtifacts(t *testing.T) {
 		"GONOSUMDB=github.com/skosovsky/evaly,github.com/skosovsky/evaly/*",
 		"GOSUMDB=sum.golang.org", "GOMODCACHE=" + filepath.Join(t.TempDir(), "modcache"),
 	}
-	// Act / Assert: external Go resolves, compiles and executes prepared artifacts.
-	consume(t, version, env, paths)
+	return paths, env, proxy
 }
 
 func sourceCandidate(t *testing.T, root, version string) string {
