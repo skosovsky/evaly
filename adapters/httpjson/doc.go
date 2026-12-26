@@ -1,5 +1,9 @@
-// Package httpjson provides an optional bounded JSON v2 target bridge using
-// caller-owned codecs and explicit host evidence-delivery declarations. Delivered
-// effects and known usage survive target errors; transport loss marks evidence
-// incomplete. It neither runs an agent nor supplies a vendor SDK.
+// Package httpjson provides a bounded JSON v3 target bridge with caller-owned
+// codecs and explicit evidence delivery. Delivered events and known usage
+// survive target errors. Transport loss marks evidence incomplete.
+//
+// For operations with side effects, give [Target] a dedicated [http.Client] whose
+// CheckRedirect returns [http.ErrUseLastResponse]. Disable automatic retries in
+// transports and wrappers. A single Do call can otherwise replay a POST.
+// Reconcile effects in the host journal before issuing another request.
 package httpjson

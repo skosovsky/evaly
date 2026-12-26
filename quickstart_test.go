@@ -9,6 +9,21 @@ import (
 )
 
 func ExampleRun() {
+	quality, healthy, complete := runAddition(true)
+	fmt.Println("quality pass:", quality)
+	fmt.Println("health pass:", healthy)
+	fmt.Println("gate pass:", allowAddition(quality, healthy, complete))
+	// Output:
+	// quality pass: true
+	// health pass: true
+	// gate pass: true
+}
+
+func allowAddition(quality, healthy, complete bool) bool {
+	return quality && healthy && complete
+}
+
+func runAddition(emit bool) (bool, bool, bool) {
 	ctx := context.Background()
 	codec := evaly.JSONCodec[int]{ID: "integer", Version: "1"}
 	reference := 3
@@ -30,7 +45,10 @@ func ExampleRun() {
 		},
 		Target: evaly.TargetFunc[int, int, struct{}](
 			func(ctx context.Context, input int, trial evaly.TrialContext[struct{}]) (evaly.TargetResult[int], error) {
-				recordErr := trial.Evidence.Record(ctx, evaly.Event{Version: 1, Sequence: 1, Kind: "operation"})
+				var recordErr error
+				if emit {
+					recordErr = trial.Evidence.Record(ctx, evaly.Event{Version: 1, Sequence: 1, Kind: "operation"})
+				}
 				return evaly.TargetResult[int]{Output: input + 1, Usage: evaly.Usage{Known: true}}, recordErr
 			},
 		),
@@ -71,13 +89,10 @@ func ExampleRun() {
 	trial := experiment.Record().Trials[0]
 	quality, scored := evaly.AssertionOutcome(trial.Grades, "all")
 	healthy := trial.Status == evaly.Completed && trial.Cleanup.State == "completed" && trial.UsageError == ""
-	coverage := evaly.CompleteFor(trial.Evidence, "operation")
-	// The host explicitly defines its gate; completed/graded alone does not pass.
-	fmt.Println("quality pass:", quality && scored)
-	fmt.Println("health pass:", healthy && coverage)
-	fmt.Println("gate pass:", quality && scored && healthy && coverage)
-	// Output:
-	// quality pass: true
-	// health pass: true
-	// gate pass: true
+	return quality && scored, healthy, completeOperation(trial.Evidence)
+}
+
+func completeOperation(evidence evaly.EvidenceRecord) bool {
+	events := evidence.Events
+	return evaly.CompleteFor(evidence, "operation") && len(events) == 1 && events[0].Kind == "operation"
 }

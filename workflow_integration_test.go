@@ -47,8 +47,11 @@ func workflowHTTP(t *testing.T, c *workflowConfig, s *fixtures.WorkflowStore, mo
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	c.Target = httpjson.Target[fixtures.WorkflowInput, fixtures.WorkflowOutput, *fixtures.WorkflowEnvironment]{
-		URL:      server.URL,
-		Client:   server.Client(),
+		URL: server.URL,
+		Client: &http.Client{
+			Transport:     server.Client().Transport,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 		Input:    fixtures.WorkflowInputCodec(),
 		Output:   fixtures.WorkflowOutputCodec(),
 		MaxBytes: 8192,
@@ -91,8 +94,11 @@ func TestIntegrationWorkflowTransportDisconnectCannotProveAbsence(t *testing.T) 
 	}))
 	defer server.Close()
 	c.Target = httpjson.Target[fixtures.WorkflowInput, fixtures.WorkflowOutput, *fixtures.WorkflowEnvironment]{
-		URL:      server.URL,
-		Client:   server.Client(),
+		URL: server.URL,
+		Client: &http.Client{
+			Transport:     server.Client().Transport,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 		Input:    fixtures.WorkflowInputCodec(),
 		Output:   fixtures.WorkflowOutputCodec(),
 		MaxBytes: 8192,

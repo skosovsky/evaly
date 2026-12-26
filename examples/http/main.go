@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net/http"
 	"net/http/httptest"
 
 	"github.com/skosovsky/evaly"
@@ -53,8 +54,11 @@ func run() error {
 	server := httptest.NewServer(handler)
 	defer server.Close()
 	c.Target = httpjson.Target[fixtures.Calculation, fixtures.CalculationOutput, *fixtures.Environment]{
-		URL:      server.URL,
-		Client:   server.Client(),
+		URL: server.URL,
+		Client: &http.Client{
+			Transport:     server.Client().Transport,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 		Input:    fixtures.InputCodec(),
 		Output:   fixtures.OutputCodec(),
 		MaxBytes: maxHTTPBytes,

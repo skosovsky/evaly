@@ -4,6 +4,26 @@ Independent evaluation for typed Go targets. Cases, outputs, references and fixt
 handles are your types; evaly owns immutable snapshots, lifecycle and measurement.
 Core has no third-party dependencies, network calls, API keys or harness requirement.
 
+Start with [ExampleRun](quickstart_test.go). It uses Go 1.27.5, local data
+and no services. For a new module, copy the entire [quickstart_test.go](quickstart_test.go)
+file into an empty directory. Run these commands there to test against the
+published minimum for this example.
+
+```sh
+export GOWORK=off
+go mod init example.invalid/first
+go get github.com/skosovsky/evaly@v0.4.3
+go test -count=1 -v -run '^ExampleRun$' .
+```
+
+From the root of the evaly checkout, run only the test command to check
+the local version.
+
+The [quickstart](docs/quickstart.md) checks quality, health and required
+evidence separately. Only their conjunction passes this host's gate.
+Examples importing `internal/fixtures`, including Calculation, run inside
+this repository. External modules must supply their own types and codecs.
+
 Check the [measurement verdict](docs/measurement-contract.md) after handling
 errors. A comparison can be invalid even when the call succeeds. The application
 also checks environment health, required observations and forbidden effects on
@@ -56,16 +76,16 @@ dataset, err := (evaly.DatasetDraft[int, int]{
 
 Handle `err`, then provide a `Target[I,O,E]`, `Lifecycle[E]`, output codec,
 versioned capture policy, typed grading projection and graders to `evaly.Run`.
-[Calculation](examples/calculation/main.go) shows a complete paired run;
+[Calculation](examples/calculation/main.go) shows a paired run inside this checkout;
 [CRM](examples/crm/main.go) checks a separate outcome store despite confident text.
 [Protocols](examples/protocols/main.go) demonstrates generated drafts, bounded
 scenarios and blind pair order checking. [HTTP](examples/http/main.go) runs a local
-JSON bridge. [Observations](examples/observation/main.go) grades saved evidence;
+JSON bridge with redirects disabled. Follow the [client policy](docs/http-protocol.md#client-policy) for effectful requests. [Observations](examples/observation/main.go) grades saved evidence;
 [Optimizer](examples/optimizer/main.go) evaluates immutable typed recipes with
 training/calibration/holdout splits and demonstrates a separate resource-plan
 candidate domain through the same bounded rounds protocol.
 [Integration](examples/integration/main.go) composes a host-owned multi-action
-workflow in process and over local HTTP, retained effects after failure, saved-view
+workflow in process (the integration tests also cover local HTTP), retained effects after failure, saved-view
 reopen/re-score and explicit comparison. See [integration](docs/integration-contract.md)
 and [workflow fixture](docs/workflow-contract.md).
 

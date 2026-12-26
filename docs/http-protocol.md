@@ -3,6 +3,36 @@
 `adapters/httpjson` provides a bounded, optional bridge. `go run ./examples/http`
 runs the local reference server and client. Core has no HTTP dependency.
 
+## Client policy
+
+For requests with effects, pass a dedicated client as `Target.Client`. Disable
+automatic retries in wrappers, transports and proxies. Point the client
+directly at the final endpoint.
+
+```go
+client := &http.Client{
+    CheckRedirect: func(*http.Request, []*http.Request) error {
+        return http.ErrUseLastResponse
+    },
+}
+```
+
+One call to `Do` can result in two POSTs. A standard client can replay the
+body on 307 or 308. With this policy the adapter receives the redirect
+response, closes its body, returns a status error and marks evidence incomplete.
+It never changes the supplied Doer or global client. The first endpoint may
+already have committed an action. Use a host journal and idempotency controls
+before the host retries a request or restarts a run. This policy alone gives
+no exactly-once guarantee.
+
+`RunPlan.MaxAttempts` only allows retries after failed preparation and
+successful cleanup while the run remains open. A redirect response cannot
+trigger such a retry. Each planned repeat is a separate trial and can issue
+its own POST. See the [execution contract](execution-contract.md).
+Migration changes client configuration only. Both schemas stay at v3.
+
+## Messages
+
 POST `application/json` requires `version=3`, codec identities, consumer-encoded
 `input`, and `trial` containing `id`, `case_revision`, `seed`, `fixture`, `reset`.
 Service fields are required and non-null. Raw `input` is required but may be any
