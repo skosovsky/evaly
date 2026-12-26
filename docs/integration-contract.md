@@ -174,3 +174,50 @@ is a dispatched client error with known zero usage. The example stops
 sending physical requests after denial. Unknown consumption holds the
 full reservation. A failed output write invalidates publication of the
 whole job. Investigate the write and accounting before any new job.
+
+## Synthetic finance report in the optional recipes module
+
+The application owns a fixture for one authorized October 2026 report. The
+request supplies a scope, month, revision, operation ID and approval. Amounts
+are integer kopecks. The plan is sales 100000 and payroll 20000. Two immutable
+actual snapshots exercise revision selection.
+
+| Snapshot | Sales | Payroll | Source | Payroll impact | Profit delta |
+| --- | ---: | ---: | --- | ---: | ---: |
+| r2 | 105000 | 21000 | wages:oct:r2 | -1000 | 4000 |
+| r3 | 105000 | 22000 | wages:oct:r3 | -2000 | 3000 |
+
+Compute plan payroll minus actual payroll and add the sales change. A merged
+heading binds both columns to one month. Missing amounts stay absent. A known
+source takes the direct path. The tool path allows one payroll call and two
+scripted invocations. The scenario reads sales and payroll in either order
+after clarification. A repeated clarification or confirmation cannot add
+another publication. Keep operation ID separate from call ID. Retain only
+permitted keys, dependencies, period, snapshot and formula revision in evidence.
+A successful evaly trial requires cleanup, two measured grades (answer and
+effects), complete evidence and exactly one authorized simulated publication.
+Reopen the journal after interruption and audit every attempted effect even
+when the target fails. Observation links are optional and never determine cost
+or approval.
+
+Deny scope, period, batch or early cancellation before reading. A paused batch
+must not execute its second tool. Read failure prevents the second turn.
+Refusal, unresolved calls, pause, incomplete stream, observation or close error,
+malformed answer, wrong sign/source, missing revision or row and cancellation
+block release. Keep known receipts on error. Surface cancellation and checkpoint
+failure independently. Count reads, invocations, publications, evaluations and
+unavailable measurements separately. Every failed gate yields zero releases.
+The fixture exercises local orchestration and storage only. No live iiko,
+real prices, authorization service, model or publication is involved.
+
+| Scenario outcome | Trial | Grading | Scored | Skipped | Released answers | Recorded publications |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Confirmed, with or without a span | completed | complete | 2 | 0 | 1 | 1 |
+| Admission, source, guard or approval failure | target_error | partial | 0 | 2 | 0 | 0 |
+| Caller cancels before reading or before release | cancelled | partial | 0 | 2 | 0 | 0 |
+| Acknowledgement lost after publication | target_error | partial | 0 | 2 | 0 | 1 |
+
+The two skipped graders never ran. An unavailable measurement from a grader
+that actually ran would have its own grade record. The loss of an optional
+trace link cannot change these outcomes. Reject tool calls in completed
+stream content even when the provider labels the response as complete.

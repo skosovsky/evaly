@@ -186,3 +186,65 @@ reserve all identities together or none. DeliverOne must respect these same
 reservations, including on direct calls. Mark each child accepted only after
 success. Keep pending reservations across ambiguous responses. Use valid UTF-8
 for policy names, IDs and metric metadata.
+
+## October report
+
+For a known, authorized sheet use [directReport](sources_integration_test.go).
+Check the merged month and pinned revision, require both amounts, then compute
+the result locally. Choose the longer path only to exercise the conversation,
+retrieval and approval boundaries. Run from the repository root.
+
+```sh
+make test-integration MODULES=integrations/recipes
+```
+
+| Path to a verified answer | Cells read | Model calls | Payroll tool runs | Host lines |
+| --- | ---: | ---: | ---: | ---: |
+| Direct | 2 | 0 | 0 | 17 |
+| Two turns with compiled evidence | 2 | 2 | 1 | 335 |
+
+Counts cover nonblank, non-comment Go lines between function boundaries.
+Compare directReport with ValidateToolCall through verify in
+[finance](finance_integration_test.go) (187) plus readCell through compileFacts
+in [sources](sources_integration_test.go) (148). Exclude imports, common data
+types, scripted model (75 lines for Execute and respond), scenario driver,
+evaluation and tests. Publication is optional on either path and adds another
+280 lines from type publication through resume in the [journal example](publication_integration_test.go).
+The direct example stops at the answer. The full scenario also performs one
+simulated publication after confirmation and two local evaluations.
+These are fixture counts for bounded synthetic inputs, not production estimates.
+
+The [scenario](scenario_integration_test.go) seals the expected answer with
+the case, asks for the period and handles a repeated answer. It verifies both
+read orders. An old sheet, missing value or lost context records a failure
+code. A missing acknowledgement can leave one effect even on a failed trial.
+Audit the separate receipt before resuming. The example uses a trusted directory
+per trial, one writer, a fresh in-memory runner and restored toolsy snapshots.
+It models restart between saved checkpoints. It provides no general crash or
+concurrent-writer guarantee. A missing mapping requires host reconciliation.
+The host owns access, formula, price, final decision and durable storage.
+
+### Integration handoff
+
+* Use prompty v0.18.3 and its integration/toolsy bridge for batch admission
+  and history. Replace calls to the removed ExecuteWithTypedTools helper.
+  toolsy v0.22.2 runs admitted tools. A binder timeout retains the cause and
+  reports CodeTimeout. Check the final transformed output with guardy v0.16.1.
+* flowy v0.16.1 and its integration/toolsy activity bind operation and call
+  IDs. On cancellation keep ErrCheckpointerRequired alongside the cancellation
+  if no checkpoint store was supplied. routery v0.8.1 owns stream lifetime.
+* ragy v0.12.2 and its integration/contexty bridge check delivery after
+  contexty v0.14.2 compilation. Keep developer instructions separate from
+  source data. Drop private history before sending the second request.
+  metry v0.11.1 links both scores to the host span.
+* The external consumer also imports flowy/ext/otel from the flowy module.
+  Both graphs use SDK 1.48.0 and otelhttp 0.73.0. flowy and metry already
+  require OTel 1.48.0. toolsy raises x/tools from 0.53.0 to 0.54.0 in the
+  recipes graph. Both tool bridges and toolsy require jsonschema-go 0.4.4.
+  New scenario dependencies are exercised with the integration build tag.
+* Kosmify maintainers should update tests/evaluation/README.md from v0.4.0
+  and check judge compilation separately with e2e_llm. The archived fixture
+  referenced postgres.NewStubAgentTemplateRepo. Use an explicit
+  AgentTemplateRepository if maintaining that branch. At f876251a the old
+  fixture was gone, judge compiled and the 31 recorded offline tests plus
+  one new check passed. No live model or iiko environment was exercised.

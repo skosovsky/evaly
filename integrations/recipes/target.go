@@ -49,7 +49,7 @@ func (t StreamingTarget[I, O, E]) Run(
 	stream, openErr := t.Open(ctx, in, trial)
 	if stream == nil {
 		trial.Evidence.MarkIncomplete()
-		return out, errors.Join(openErr, evaly.ErrUnsupported)
+		return out, errors.Join(openErr, ctx.Err(), evaly.ErrUnsupported)
 	}
 	var consumeErr error
 	if openErr == nil {
@@ -68,7 +68,7 @@ func (t StreamingTarget[I, O, E]) Run(
 	if status.State != prompty.StreamCompleted || status.Result == nil {
 		err = errors.Join(err, evaly.ErrUnsupported)
 	}
-	if status.Result != nil && status.Result.Outcome != prompty.OutcomeCompleted {
+	if status.Result != nil && !finalAnswer(status.Result) {
 		err = errors.Join(err, prompty.ErrResponseOutcome)
 	}
 	if !t.Complete(status) {
@@ -80,8 +80,24 @@ func (t StreamingTarget[I, O, E]) Run(
 	err = errors.Join(err, ctx.Err())
 	if err != nil {
 		trial.Evidence.MarkIncomplete()
+		var zero O
+		out.Output = zero
 	}
 	return out, err
+}
+
+// A provider can report completion while still requesting a tool.
+func finalAnswer(response *prompty.Response) bool {
+	if response.Outcome != prompty.OutcomeCompleted {
+		return false
+	}
+	for _, part := range response.Content {
+		switch part.(type) {
+		case prompty.ToolCallPart, *prompty.ToolCallPart:
+			return false
+		}
+	}
+	return true
 }
 
 func (t StreamingTarget[I, O, E]) consume(
