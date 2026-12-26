@@ -411,7 +411,7 @@ func LoadSavedView[I, O, R any](
 	if err := validateCodecPorts(ic, oc, rc); err != nil {
 		return SavedView[I, O, R]{}, err
 	}
-	env, e := s.Get(ctx, id)
+	env, e := checkedArtifact(ctx, s, id)
 	if e != nil {
 		return SavedView[I, O, R]{}, e
 	}

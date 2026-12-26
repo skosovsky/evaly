@@ -240,7 +240,7 @@ func LoadExperiment(ctx context.Context, s ArtifactStore, id string) (Experiment
 	if err := ValidatePort(s); err != nil {
 		return Experiment{}, err
 	}
-	env, err := s.Get(ctx, id)
+	env, err := checkedArtifact(ctx, s, id)
 	if err != nil {
 		return Experiment{}, err
 	}
@@ -312,4 +312,18 @@ func (s *FileStore) linkStaged(ctx context.Context, name, dest string, validated
 		return false, nil
 	}
 	return false, ErrConflict
+}
+
+func checkedArtifact(ctx context.Context, s ArtifactStore, id string) (Envelope, error) {
+	env, err := s.Get(ctx, id)
+	if err != nil {
+		return Envelope{}, err
+	}
+	if env.ID != id {
+		return Envelope{}, ErrConflict
+	}
+	if err = ValidateEnvelope(env); err != nil {
+		return Envelope{}, err
+	}
+	return env, nil
 }

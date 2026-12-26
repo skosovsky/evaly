@@ -176,8 +176,11 @@ the denominator is zero. Host slice labels produce aggregate reports without raw
 inputs; no human disagreement claim is made without corresponding human labels.
 SavedViewRecord v1 stores the permitted view, explicit input/output/reference codec
 identities and checksum revision; SaveSavedView/LoadSavedView restores after
-filesystem reopen without target access. Offline re-score receives saved permitted views and evidence only; creates a new
-revision with parent observation/assessment. It cannot dispatch a target.
+filesystem reopen without target access. Offline scoring receives only permitted views
+and evidence. A single-view chain can refer to the previous assessment or
+observation. In a [paired batch](integration-contract.md#regrading-a-retained-pair)
+Source identifies the sealed experiment revision and Parent identifies the
+trial in that experiment. Neither path can dispatch a target.
 
 ## Experiments, comparisons, gates and uncertainty
 

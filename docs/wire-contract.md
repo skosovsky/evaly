@@ -44,3 +44,27 @@ Search v7 embeds v4 throughout history and holdout. On restore, verify both
 sets of counts against summary rows and compare the candidate rows against
 the saved experiment. The baseline is referenced by revision only. Checking
 that reference against raw baseline data requires the host's original record.
+
+## Host ledger for paired rescoring
+
+The example host owns two immutable version-1 index records outside Envelope.
+Its private store uses create-only files and an independently trusted catalog
+of tenant, source pin and job pins. An index pin is SHA-256 of the exact Go
+JSON encoding of the record. Reject unknown versions, alternate encodings,
+duplicate fields and mismatched pins. Treat catalog publication as the commit
+point. Unpublished rows are orphans. Production storage must provide its own
+access control, durability, job allocation and atomic catalog publication.
+A digest calculated from the supplied record alone cannot authenticate it.
+
+Source includes tenant, baseline and candidate IDs and sealed revisions, with
+one ordered binding per trial (run, trial, case ID and revision, repeat,
+attempt, evidence revision, projection policy, view ID and revision).
+A missing binding has no view ID or revision. A retained view carries the
+permitted trial correlation in its evidence. Validate coordinates and the
+entire inventory against both sealed runs on read. Results bind the source
+pin, fresh job, ordered grader plan and one row per binding. Each row has
+either a skip code or a separate assessment ID and revision. Validate the
+assessment envelope and revision, Source (experiment revision), Parent
+(trial ID), View (retained revision), Mode (rescore) and exact plan against
+the trusted source and job. The source can be audited after projection
+deletion. View v1 and assessment v3 are unchanged. No new wire kind is used.

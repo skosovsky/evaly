@@ -44,7 +44,7 @@ identified from a dispatched abstention. Caller owns any actual budget adapter.
 
 ## Partial assessments
 
-Assessment wire revision 2 names Planned grader revisions and retains all obtained
+[Assessment wire revision 3](../schemas/assessment-v3.json) names Planned grader revisions and retains all obtained
 Grades. State is complete or partial; StopReason identifies the interruption and
 Skipped names planned graders that were not dispatched with their reasons. A
 failed but dispatched grader is retained as GraderError, including known usage.

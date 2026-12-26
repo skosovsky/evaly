@@ -27,9 +27,10 @@ counts and state, not inferred from response text.
 
 Publish experiments and permitted saved views, close/reopen the filesystem store,
 then restore with declared host codecs. Offline re-score receives saved views and
-grader ports only: no target, tools or lifecycle capability is supplied. A grader
-revision change creates a new assessment with explicit parent revision; the old
-experiment and its verdict remain immutable. Online partial assessment records
+grader ports only: no target, tools or lifecycle capability is supplied. The single-view chain in examples/integration
+uses the previous assessment revision as Parent. For a paired batch, Source
+is the experiment revision, Parent is the trial ID, and View identifies the
+saved projection revision. The original experiment and verdict stay immutable. Online partial assessment records
 completed work, usage, planned/skipped graders and reasons. Baseline/candidate
 comparison receives an explicit objective and gate.
 
@@ -123,3 +124,53 @@ execution was cancelled, then returns the cancellation or audit error. The
 host must inspect that partial report and deny admission. Before accepting
 any row, `side.ready` resolves its key and reference against its own snapshot
 and checks the observed value again.
+
+## Regrading a retained pair
+
+1. At capture time the host permits one trial event carrying replay.Correlation(tenant, run, trialID).
+   Keep its coordinates from TrialContext in a private run-local map. In Project,
+   resolve that event against the map, call SaveView and replay.Retain, and
+   remember the returned binding. Project may run once per original grader.
+   Require identical bindings on retries. Never reconstruct provenance from
+   equal answers. This example permits the original case and projected evidence
+   unchanged. Withhold the view when this is inappropriate.
+2. After RunPaired seal the two ordered lists with replay.Seal and commit
+   the resulting source to the tenant ledger. SaveExperiment stores each
+   original. Keep the source pin independently under the authenticated tenant.
+   Switch from a per-trial LoadExperiment loop to one Loader.Prepare for both
+   sides. Supply the trusted pin, typed codecs, a stable read policy, scoped
+   artifacts and one new grader plan. Each experiment is loaded once and
+   indexed by trial ID. Missing bindings (including historic unlinked views),
+   denied access and deleted views have distinct skips. Any other read error,
+   duplicate or identity conflict aborts before scoring. The loader verifies
+   every available projection, including a case reseal and correlation.
+3. Run Batch.Score once with a fresh job ID and immutable output store. Only
+   checked snapshots reach Rescore. Keep codecs and grader identities stable.
+   The host allocates each job once before execution, including concurrent
+   callers. There is no automatic retry after ambiguous persistence. A local
+   grader needs no judge. For paid grading the client owns one budget across
+   both sides and reserves, claims and reconciles each physical request.
+   Include retries in this rule. Retain unknown liabilities and stop on
+   accounting failure. A dispatched grader can fail before any paid call.
+   Cancellation stops further work. Use bounded detached writes for obtained
+   results. Publish the result index last, only after all writes succeed.
+4. Reopen through Loader.Restore with the original source pin and a separately
+   trusted result pin. Compare only in a subsequent operation. Keep omissions,
+   partial results and usage visible. Regrading conveys no quality verdict.
+   The loader has no target, lifecycle, tool or application database port.
+   Host callbacks remain trusted. Tests in replay exercise the migration.
+
+The example uses one private directory per tenant and a host-generated
+event with kind `trial`. Its correlation includes tenant, run and trial.
+The host records it independently of model output. A missing or ambiguous
+correlation cannot authorize retention. Repeated Project calls must
+resolve to the same receipt. Keep source and job pins in a separate
+authenticated catalog, including the order of sides. For this FileStore
+adapter only a Get with a single error chain ending in fs.ErrNotExist
+denotes deletion. A joined error aborts preparation. Other stores
+must translate absence explicitly and keep authorization and outages
+distinct. Keep the original codec identities and semantics. Budget denial
+is a dispatched client error with known zero usage. The example stops
+sending physical requests after denial. Unknown consumption holds the
+full reservation. A failed output write invalidates publication of the
+whole job. Investigate the write and accounting before any new job.
