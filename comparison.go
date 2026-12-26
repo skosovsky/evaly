@@ -8,8 +8,11 @@ import (
 	"math/big"
 	"math/rand/v2"
 	"sort"
-	"strings"
 )
+
+const comparisonUnit = "case"
+const pairedLimitation = "independent representative cases assumed; no multiple-comparison correction"
+const singleLimitation = "one independent case: interval is degenerate and not inferential"
 
 type GateVerdict string
 
@@ -21,7 +24,7 @@ const (
 )
 
 // ComparisonVersion is the supported persisted comparison format.
-const ComparisonVersion = 3
+const ComparisonVersion = 4
 
 // GatePolicy applies QualityThreshold in the native objective direction: a lower
 // bound for higher-is-better, an upper bound for lower-is-better. Equality passes.
@@ -66,20 +69,32 @@ type CaseDifference struct {
 	Candidate  float64 `json:"Candidate"`
 	Difference float64 `json:"Difference"`
 }
+
+// CleanupSummary restricts the cleanup reason to a diagnostic code in comparisons.
+type CleanupSummary CleanupStatus
+
 type TrialSummary struct {
-	ExperimentID     string        `json:"ExperimentID"`
-	TrialID          string        `json:"TrialID"`
-	CaseID           string        `json:"CaseID"`
-	CaseRevision     string        `json:"CaseRevision"`
-	Target           string        `json:"Target"`
-	Fixture          string        `json:"Fixture"`
-	Reset            string        `json:"Reset"`
-	EvidenceRevision string        `json:"EvidenceRevision"`
-	Repeat           int           `json:"Repeat"`
-	Attempt          int           `json:"Attempt"`
-	Seed             int64         `json:"Seed"`
-	Status           TrialStatus   `json:"Status"`
-	Cleanup          CleanupStatus `json:"Cleanup"`
+	Started           bool           `json:"started"`
+	Side              string         `json:"side"`
+	Dispatched        bool           `json:"dispatched"`
+	Reason            string         `json:"reason"`
+	UsageError        string         `json:"usage_error"`
+	GradingState      string         `json:"grading_state"`
+	GradingStopReason string         `json:"grading_stop_reason"`
+	Grades            GradeCounts    `json:"grades"`
+	ExperimentID      string         `json:"ExperimentID"`
+	TrialID           string         `json:"TrialID"`
+	CaseID            string         `json:"CaseID"`
+	CaseRevision      string         `json:"CaseRevision"`
+	Target            string         `json:"Target"`
+	Fixture           string         `json:"Fixture"`
+	Reset             string         `json:"Reset"`
+	EvidenceRevision  string         `json:"EvidenceRevision"`
+	Repeat            int            `json:"Repeat"`
+	Attempt           int            `json:"Attempt"`
+	Seed              int64          `json:"Seed"`
+	Status            TrialStatus    `json:"Status"`
+	Cleanup           CleanupSummary `json:"Cleanup"`
 }
 
 // MeasurementDiagnostic localizes the first measurement contract failure without
@@ -96,6 +111,8 @@ type measurementContractError struct{ diagnostic MeasurementDiagnostic }
 func (e *measurementContractError) Error() string { return e.diagnostic.Category }
 
 type Comparison struct {
+	BaselineExecution     ExecutionSummary       `json:"baseline_execution"`
+	CandidateExecution    ExecutionSummary       `json:"candidate_execution"`
 	MeasurementDiagnostic *MeasurementDiagnostic `json:"measurement_diagnostic,omitempty"`
 	Trials                []TrialSummary         `json:"trials"`
 	Version               int                    `json:"version"`
@@ -124,23 +141,12 @@ type Comparison struct {
 func aggregate(
 	r ExperimentRecord,
 	objective Objective,
+	identity ObjectiveIdentity,
 	eligible map[string]Eligibility,
+	a Aggregate,
 ) (Aggregate, map[string]float64, error) {
-	a := Aggregate{
-		Excluded:        []Exclusion{},
-		Eligible:        0,
-		Scored:          0,
-		Coverage:        0,
-		MeanAvailable:   false,
-		Mean:            0,
-		SetupFailures:   0,
-		TargetFailures:  0,
-		GraderFailures:  0,
-		CleanupFailures: 0,
-	}
-	identity := objective.Identity()
 	values := map[string]float64{}
-	final := finalTrials(r, &a)
+	final := finalTrials(r)
 	for _, cs := range r.Manifest.Cases {
 		if choice := eligible[cs.ID]; !choice.Eligible {
 			a.Excluded = append(a.Excluded, Exclusion{cs.ID, choice.Reason})
@@ -168,7 +174,10 @@ func aggregate(
 	}
 	return a, values, nil
 }
-func compatible(a, b ExperimentManifest) bool {
+
+// CompatibleWith reports whether two already validated manifests permit
+// measurement under the same plan. It does not validate experiment records.
+func (a ExperimentManifest) CompatibleWith(b ExperimentManifest) bool {
 	if a.State != sealedState || b.State != sealedState || a.Mode != controlledMode || b.Mode != controlledMode ||
 		a.Dataset != b.Dataset ||
 		a.Selection != b.Selection ||
@@ -217,6 +226,20 @@ func compatible(a, b ExperimentManifest) bool {
 }
 func Compare(baseline, candidate Experiment, objective Objective, p GatePolicy) (Comparison, error) {
 	c := comparisonRecord(baseline, candidate, p)
+	b, cv := baseline.Record(), candidate.Record()
+	if _, err := RestoreExperiment(b); err != nil {
+		return c, err
+	}
+	if _, err := RestoreExperiment(cv); err != nil {
+		return c, err
+	}
+	c.BaselineExecution = collectExecution(&c, b, "baseline")
+	c.CandidateExecution = collectExecution(&c, cv, "candidate")
+	c.BaselineAggregate = c.BaselineExecution.failures()
+	c.CandidateAggregate = c.CandidateExecution.failures()
+	if !c.consistentPair(b.Manifest, cv.Manifest) {
+		return c, ErrConflict
+	}
 	if ValidatePort(objective) != nil {
 		return c, ErrInvalid
 	}
@@ -225,41 +248,33 @@ func Compare(baseline, candidate Experiment, objective Objective, p GatePolicy) 
 	if validateGatePolicy(id, p) != nil {
 		return c, ErrInvalid
 	}
-	if _, e := RestoreExperiment(baseline.Record()); e != nil {
-		return c, e
-	}
-	if _, e := RestoreExperiment(candidate.Record()); e != nil {
-		return c, e
-	}
-	b, cv := baseline.Record(), candidate.Record()
 	if err := validateNumericObjectivePlan(objective, id, b.Manifest, cv.Manifest); err != nil {
 		return c, err
 	}
-	collectTrialSummaries(&c, b, cv)
 
-	if !compatible(b.Manifest, cv.Manifest) {
+	if !b.Manifest.CompatibleWith(cv.Manifest) {
 		return invalidComparison(c, "incompatible_manifests")
 	}
 	eligible, reason := comparisonEligibility(&c, b.Manifest, objective, id)
 	if reason != "" {
 		return invalidComparison(c, reason)
 	}
-	ba, bvalues, e := aggregate(b, objective, eligible)
+	ba, bvalues, e := aggregate(b, objective, id, eligible, c.BaselineAggregate)
 	if e != nil {
 		return invalidMeasurementComparison(c, "baseline", e)
 	}
-	ca, cvalues, e := aggregate(cv, objective, eligible)
+	ca, cvalues, e := aggregate(cv, objective, id, eligible, c.CandidateAggregate)
 	if e != nil {
 		return invalidMeasurementComparison(c, "candidate", e)
+	}
+	if objective.Identity() != id {
+		return invalidComparison(c, "objective_identity_changed")
 	}
 	c.BaselineAggregate = ba
 	c.CandidateAggregate = ca
 	differences := matchedDifferences(&c, b.Manifest.Cases, bvalues, cvalues)
 	comparisonUncertainty(&c, differences, p)
-	comparisonGate(&c, b.Manifest, cv.Manifest, p, id)
-	if objective.Identity() != id {
-		return invalidComparison(c, "objective_identity_changed")
-	}
+	comparisonGate(&c, p, id)
 	raw, e := canonical(c)
 	if e != nil {
 		return c, e
@@ -290,15 +305,15 @@ func meanStep(mean, value float64, count int) float64 {
 func bootstrap(values []float64, samples int, seed int64) *Interval {
 	r := &Interval{
 		Method:     "paired_case_bootstrap_percentile_pcg_v2",
-		Unit:       "case",
+		Unit:       comparisonUnit,
 		Cases:      len(values),
 		Confidence: bootstrapConfidence,
-		Limitation: "independent representative cases assumed; no multiple-comparison correction", Lower: 0, Upper: 0,
+		Limitation: pairedLimitation, Lower: 0, Upper: 0,
 	}
 	if len(values) == 1 {
 		r.Lower = values[0]
 		r.Upper = values[0]
-		r.Limitation = "one independent case: interval is degenerate and not inferential"
+		r.Limitation = singleLimitation
 		return r
 	}
 	// #nosec G115 -- preserve the full signed seed as its two's-complement bit pattern.
@@ -317,102 +332,6 @@ func bootstrap(values []float64, samples int, seed int64) *Interval {
 	return r
 }
 
-// Report renders only permitted artifact fields; raw outputs are never stored.
-func Report(c Comparison) string {
-	var b strings.Builder
-	fmt.Fprintf(
-		&b,
-		"evaly %s\nbaseline: %s\ncandidate: %s\nmetric: %s; independent unit: %s\n",
-		c.Verdict,
-		c.Baseline,
-		c.Candidate,
-		c.Objective.ID,
-		c.Unit,
-	)
-	for _, row := range []struct {
-		name string
-		a    Aggregate
-	}{{"baseline", c.BaselineAggregate}, {candidateArtifactKind, c.CandidateAggregate}} {
-		fmt.Fprintf(
-			&b,
-			"%s: scored %d/%d; coverage %.3f; observed mean %s; setup=%d target=%d grader=%d cleanup=%d\n",
-			row.name,
-			row.a.Scored,
-			row.a.Eligible,
-			row.a.Coverage,
-			availableMean(row.a.Mean, row.a.MeanAvailable),
-			row.a.SetupFailures,
-			row.a.TargetFailures,
-			row.a.GraderFailures,
-			row.a.CleanupFailures,
-		)
-	}
-	fmt.Fprintf(
-		&b,
-		"objective %s@%s: unit=%s direction=%s scale=%s; matched %d/%d coverage %.3f; baseline mean %s; candidate mean %s; delta %s; uncertainty %s\n",
-		c.Objective.ID,
-		c.Objective.Revision,
-		c.Objective.Unit,
-		c.Objective.Direction,
-		c.Objective.ScaleRevision,
-		c.MatchedCases,
-		c.MatchedEligible,
-		c.MatchedCoverage,
-		availableMean(c.MatchedBaselineMean, c.MatchedMeansAvailable),
-		availableMean(c.MatchedCandidateMean, c.MatchedMeansAvailable),
-		availableMean(c.Delta, c.MatchedMeansAvailable),
-		c.UncertaintyReason,
-	)
-	for _, row := range []struct {
-		name string
-		a    Aggregate
-	}{{"baseline", c.BaselineAggregate}, {candidateArtifactKind, c.CandidateAggregate}} {
-		for _, x := range row.a.Excluded {
-			fmt.Fprintf(&b, "%s excluded case %s: %s\n", row.name, x.CaseID, x.Reason)
-		}
-	}
-	for _, t := range c.Trials {
-		fmt.Fprintf(
-			&b,
-			"trial %s: %s; evidence %s; cleanup %s; replay case=%s target=%s fixture=%s reset=%s seed=%d repeat=%d attempt=%d in a fresh environment\n",
-			t.TrialID,
-			t.Status,
-			t.EvidenceRevision,
-			t.Cleanup.State,
-			t.CaseID,
-			t.Target,
-			t.Fixture,
-			t.Reset,
-			t.Seed,
-			t.Repeat,
-			t.Attempt,
-		)
-	}
-	for _, p := range c.Pairs {
-		fmt.Fprintf(&b, "case %s: %.3f -> %.3f (delta %.3f)\n", p.CaseID, p.Baseline, p.Candidate, p.Difference)
-	}
-	for _, reason := range c.Reasons {
-		fmt.Fprintf(&b, "reason: %s\n", reason)
-	}
-	if c.Uncertainty != nil {
-		fmt.Fprintf(
-			&b,
-			"%s: [%.3f, %.3f]; n=%d cases; %s\n",
-			c.Uncertainty.Method,
-			c.Uncertainty.Lower,
-			c.Uncertainty.Upper,
-			c.Uncertainty.Cases,
-			c.Uncertainty.Limitation,
-		)
-	}
-	return b.String()
-}
-func availableMean(value float64, available bool) string {
-	if !available {
-		return "unavailable"
-	}
-	return fmt.Sprintf("%.3f", value)
-}
 func ExitCode(v GateVerdict) int {
 	switch v {
 	case GatePass:
@@ -446,23 +365,9 @@ func validateGatePolicy(id ObjectiveIdentity, p GatePolicy) error {
 	return nil
 }
 
-func finalTrials(r ExperimentRecord, a *Aggregate) map[string]TrialRecord {
+func finalTrials(r ExperimentRecord) map[string]TrialRecord {
 	final := map[string]TrialRecord{}
 	for _, t := range r.Trials {
-		if t.Cleanup.State == failedState {
-			a.CleanupFailures++
-		}
-		if t.Status == SetupError {
-			a.SetupFailures++
-		}
-		if t.Status == TargetError {
-			a.TargetFailures++
-		}
-		for _, g := range t.Grades {
-			if g.Status == GraderError {
-				a.GraderFailures++
-			}
-		}
 		key := t.CaseID + "/" + identityPart(t.Repeat)
 		if old, ok := final[key]; !ok || old.Attempt < t.Attempt {
 			final[key] = t
@@ -509,6 +414,9 @@ func measureCase(
 		if e != nil {
 			return 0, "", measurementFailure(cs.ID, repeat, "trial_clone")
 		}
+		if objective.Identity() != identity {
+			return 0, "", measurementFailure(cs.ID, repeat, "objective_identity_changed")
+		}
 		m, e := objective.Measure(cloned)
 		if objective.Identity() != identity {
 			return 0, "", measurementFailure(cs.ID, repeat, "objective_identity_changed")
@@ -530,14 +438,16 @@ func measureCase(
 
 func comparisonRecord(baseline, candidate Experiment, p GatePolicy) Comparison {
 	var zeroAggregate Aggregate
+	var zeroExecution ExecutionSummary
 	var zeroObjectiveIdentity ObjectiveIdentity
 	c := Comparison{
+		BaselineExecution: zeroExecution, CandidateExecution: zeroExecution,
 		Version:               ComparisonVersion,
 		MeasurementDiagnostic: nil,
 		Baseline:              baseline.Revision(),
 		Candidate:             candidate.Revision(),
 		Policy:                p,
-		Unit:                  "case",
+		Unit:                  comparisonUnit,
 		Reasons:               []string{},
 		Pairs:                 []CaseDifference{},
 		Trials:                nil,
@@ -559,32 +469,8 @@ func comparisonRecord(baseline, candidate Experiment, p GatePolicy) Comparison {
 	return c
 }
 
-func collectTrialSummaries(c *Comparison, records ...ExperimentRecord) {
-	for _, record := range records {
-		for _, t := range record.Trials {
-			c.Trials = append(
-				c.Trials,
-				TrialSummary{
-					ExperimentID:     record.Manifest.ID,
-					TrialID:          t.ID,
-					CaseID:           t.CaseID,
-					CaseRevision:     t.CaseRevision,
-					Target:           record.Manifest.Provenance.Target,
-					Fixture:          record.Manifest.Lifecycle.Fixture,
-					Reset:            record.Manifest.Lifecycle.Reset,
-					EvidenceRevision: t.Evidence.Revision,
-					Repeat:           t.Repeat,
-					Attempt:          t.Attempt,
-					Seed:             t.Seed,
-					Status:           t.Status,
-					Cleanup:          t.Cleanup,
-				},
-			)
-		}
-	}
-}
-
 func invalidComparison(c Comparison, reason string) (Comparison, error) {
+	c.MatchedEligible = 0
 	c.Verdict = GateInvalid
 	c.Reasons = append(c.Reasons, reason)
 	c.UncertaintyReason = "comparison_invalid"
@@ -662,12 +548,9 @@ func comparisonUncertainty(c *Comparison, differences []float64, p GatePolicy) {
 	}
 }
 
-func comparisonGate(c *Comparison, b, cv ExperimentManifest, p GatePolicy, id ObjectiveIdentity) {
+func comparisonGate(c *Comparison, p GatePolicy, id ObjectiveIdentity) {
 	c.Verdict = GatePass
 	switch {
-	case !compatible(b, cv):
-		c.Verdict = GateInvalid
-		c.Reasons = append(c.Reasons, "incompatible_manifests")
 	case c.BaselineAggregate.Coverage < p.MinimumCoverage || c.CandidateAggregate.Coverage < p.MinimumCoverage || c.MatchedCases < p.MinimumMatchedCases || c.MatchedCoverage < p.MinimumMatchedCoverage:
 		c.Verdict = GateInconclusive
 		c.Reasons = append(c.Reasons, "insufficient_matched_coverage")

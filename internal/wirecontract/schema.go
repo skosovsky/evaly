@@ -75,14 +75,18 @@ func constrain(pkg, parent, name string, s schema) {
 			s["const"] = 2
 		}
 		if parent == "ExperimentManifest" || parent == "Assessment" || parent == schemaResult || parent == "Request" ||
-			parent == "Response" || parent == "Comparison" {
+			parent == "Response" {
 			s["const"] = 3
 		}
+		if parent == "Comparison" {
+			s["const"] = 4
+		}
 		if parent == schemaResult && pkg == optimizerPackagePath {
-			s["const"] = 6
+			s["const"] = 7
 		}
 	}
-	if parent == "CalibrationCounts" {
+	if parent == "CalibrationCounts" || parent == "GradeCounts" ||
+		(parent == "ExecutionSummary" && s[schemaType] == schemaInteger) {
 		s[schemaMinimum] = 0
 	}
 	constrainEnvelope(parent, name, s)
@@ -121,15 +125,15 @@ func constrainStates(parent, name string, s schema) {
 	switch parent + "." + name {
 	case "DatasetRecord.State":
 		s["const"] = "sealed"
-	case "EvidenceRecord.State", "ExperimentManifest.State":
+	case "EvidenceRecord.State", "ExperimentManifest.State", "ExecutionSummary.State":
 		s["enum"] = []string{"sealed", "incomplete"}
 	case "ExperimentManifest.Mode":
 		s["const"] = "controlled"
 	case "Grade.Status":
 		s["enum"] = []string{"scored", "not_applicable", "insufficient_evidence", "grader_error"}
-	case "TrialRecord.GradingState":
+	case "TrialRecord.GradingState", "TrialSummary.GradingState":
 		s["enum"] = []string{"complete", "partial"}
-	case "TrialRecord.Status":
+	case "TrialRecord.Status", "TrialSummary.Status":
 		s["enum"] = []string{schemaCompleted, "target_error",
 			"setup_error",
 			"cancelled",
@@ -140,7 +144,7 @@ func constrainStates(parent, name string, s schema) {
 		s["enum"] = []string{"isolated", "serial/shared"}
 	case "Metric.Direction", "ObjectiveIdentity.Direction":
 		s["enum"] = []string{"higher", "lower"}
-	case "CleanupStatus.State":
+	case "CleanupStatus.State", "CleanupSummary.State":
 		s["enum"] = []string{"not_needed", schemaCompleted, schemaFailed}
 	case "ComparisonPolicy.ObjectiveKind":
 		s["enum"] = []string{"assertion", "numeric"}
@@ -177,7 +181,7 @@ func constrainStates(parent, name string, s schema) {
 
 func constrainExecution(parent, name string, s schema) {
 	switch parent + "." + name {
-	case "RunPlan.AssertionPolicy":
+	case "RunPlan.AssertionPolicy", "ExecutionSummary.AssertionPolicy":
 		s["enum"] = []string{"all", "any"}
 	case "Usage.Units", "Reservation.Units":
 		s[schemaMinimum] = 0
@@ -196,9 +200,11 @@ func constrainExecution(parent, name string, s schema) {
 
 func constrainMeasurement(parent, name string, s schema) {
 	switch parent + "." + name {
-	case "MeasurementDiagnostic.Side":
+	case "MeasurementDiagnostic.Side", "TrialSummary.Side":
 		s["enum"] = []string{"baseline", "candidate"}
-	case "MeasurementDiagnostic.Repeat":
+	case "CleanupSummary.Reason", "TrialSummary.Reason", "TrialSummary.UsageError", "TrialSummary.GradingStopReason":
+		s["enum"] = trialCodes()
+	case "MeasurementDiagnostic.Repeat", "TrialSummary.Repeat", "TrialSummary.Attempt":
 		s[schemaMinimum] = 0
 	case "MeasurementDiagnostic.Category":
 		s["enum"] = []string{"trial_clone", "objective_identity_changed", "measurement_callback", "measurement_invalid"}

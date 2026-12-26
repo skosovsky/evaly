@@ -49,6 +49,13 @@ func TestE2ECLIExitCodesAndSealedBaseline(t *testing.T) {
 	for _, behavior := range []string{"good", "bad", "partial", "judge-error"} {
 		run(0, "fixture", "--store", store, "--id", behavior, "--behavior", behavior)
 	}
+	installIncompatible(t, store)
+	invalid := run(3, "compare", "--store", store, "--baseline", "good", "--candidate", "different")
+	if !bytes.Contains(invalid, []byte("evaly invalid_comparison")) ||
+		!bytes.Contains(invalid, []byte("matched unavailable")) ||
+		!bytes.Contains(invalid, []byte("candidate execution plan=all slots=8")) {
+		t.Fatal(string(invalid))
+	}
 	pass := run(0, "compare", "--store", store, "--baseline", "good", "--candidate", "good")
 	fail := run(1, "compare", "--store", store, "--baseline", "good", "--candidate", "bad")
 	inconclusive := run(2, "compare", "--store", store, "--baseline", "good", "--candidate", "partial")
@@ -212,4 +219,24 @@ func runCLICommand(t *testing.T, bin string, want int, args []string) []byte {
 		t.Fatalf("exit %d want %d: %s", code, want, b)
 	}
 	return b
+}
+
+func installIncompatible(t *testing.T, dir string) {
+	t.Helper()
+	cfg, err := fixtures.CalculationConfig("different", "good", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Plan.Repeats = 2
+	e, err := evaly.Run(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := evaly.OpenFileStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = evaly.SaveExperiment(t.Context(), store, e); err != nil {
+		t.Fatal(err)
+	}
 }

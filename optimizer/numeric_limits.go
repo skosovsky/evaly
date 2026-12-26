@@ -1,5 +1,5 @@
 package optimizer
 
 const (
-	resultWireRevision = 6
+	resultWireRevision = 7
 )

@@ -196,13 +196,5 @@ func runComparison(
 		return invalidExitCode
 	}
 	fmt.Fprint(out, evaly.Report(comp))
-	for _, trial := range comp.Trials {
-		fmt.Fprintf(
-			out,
-			"host trial %s case %s revision %s seed %d target %s fixture %s reset %s evidence revision %s\n",
-			trial.TrialID, trial.CaseID, trial.CaseRevision, trial.Seed,
-			trial.Target, trial.Fixture, trial.Reset, trial.EvidenceRevision,
-		)
-	}
 	return evaly.ExitCode(comp.Verdict)
 }

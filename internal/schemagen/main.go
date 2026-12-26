@@ -47,10 +47,12 @@ func main() {
 		switch name {
 		case "scenario", "comparison-policy":
 			version = 2
-		case "experiment", "assessment", "observation-result", "http-request", "http-response", "comparison":
+		case "experiment", "assessment", "observation-result", "http-request", "http-response":
 			version = 3
+		case "comparison":
+			version = 4
 		case "search":
-			version = 6
+			version = 7
 		case "candidate":
 			version = 2
 		}

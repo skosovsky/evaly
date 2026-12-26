@@ -111,8 +111,7 @@ contracts. Source fingerprint:
   assertion, numeric higher/lower and calibration reference implementations.
 - Independent schema corpus covers 15 wire kinds, including actual numeric grades,
   paired schedule and calibration. Disposable generation checks byte/inventory drift.
-- `git diff --check` — PASS. Current formats: experiment/assessment/
-  observation-result/search v3, comparison v2, calibration v1.
+- `git diff --check` — PASS. For current formats see [wire contract](wire-contract.md).
 
 Repairs invalidate the source fingerprint and require new verification.
 This journal records executed checks for each source snapshot.

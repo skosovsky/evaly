@@ -14,7 +14,7 @@ reason and fail-closed GateInvalid remain; no fallback score is supplied.
 The field is informational localization, not proof of callback authenticity.
 Regression cases fail on the second case/repeat on each side and verify privacy,
 serialized finite diagnostics and unavailable matched means. The diagnostic is
-part of the new comparison v3/search v6 schema break already made in T09.
+part of the historical comparison v3/search v6 schema break in T09.
 
 ## D16 — planned numeric source vs runtime missing metric
 
@@ -96,8 +96,7 @@ meet or fall below it. Equality passes. The numeric comparison regressions now
 exercise equality and the adjacent failing float in both directions, in addition
 to native means and independent regression limits.
 
-The clear break deliberately advances comparison to v3, comparison-policy to v2
-and search to v6 (its nested comparisons and gate also change). Old schemas are
+Current formats are comparison v4, comparison-policy v2 and search v7. Old schemas are
 removed. Resolve rejects policy v1; optimizer validation rejects old result and
 nested comparison versions. Regenerate/reseal from authoritative original inputs
 using the new API; do not relabel an old artifact's version or reuse its checksum.

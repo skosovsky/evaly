@@ -22,7 +22,7 @@ func TestSearchRoundTripKeepsTypedCandidates(t *testing.T) {
 	if err != nil || restored.Revision != result.Revision {
 		t.Fatalf("restore: %v", err)
 	}
-	result.Version = 3
+	result.Version = 6
 	if _, err = optimizer.RestoreResult(result, config.Codec); !errors.Is(err, evaly.ErrUnsupported) {
 		t.Fatalf("old version: %v", err)
 	}

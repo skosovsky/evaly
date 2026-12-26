@@ -17,6 +17,15 @@ if err != nil {
 return comparison.Verdict == evaly.GatePass && healthy && complete && safe, nil
 ```
 
+The execution section counts planned slots, attempts and grader results on each
+side. Measured coverage counts eligible cases with all repeats. The gate uses
+matched cases. A target may complete while its grader fails. A plan with `all`
+can fail conformance even when an `any` assertion objective passes. Inspect
+both execution summaries, including cleanup failures, before release.
+
+For stored comparisons, follow the [one-time rebuild instructions](docs/releases/v0.5.0/NOTICE.md)
+with original experiments and policies. Preserve old search history separately.
+
 Execution revision 2 validates configuration before dispatch and reads only the
 selected immutable case for each attempt. `Assess` requires a fresh typed view
 factory; `SavedView.View` is a reference implementation. Pair judges receive
@@ -25,7 +34,7 @@ dispatch/usage records. Assessments retain planned graders, partial results and
 skipped reasons even after budget, deadline or accounting failure. Scenario drivers
 receive seed, mode and step directly. See the normative
 [execution contract](docs/execution-contract.md). Experiment, assessment,
-observation-result formats use revision 3; search uses revision 6; scenario uses revision 2; comparison uses revision 3
+observation-result formats use revision 3; search uses revision 7; scenario uses revision 2; comparison uses revision 4
 and comparison-policy uses revision 2. Old formats are unsupported.
 
 HTTP request/response revision 3 declares evidence delivery completeness separately
@@ -66,7 +75,7 @@ quality; `Winner` additionally requires complete measurement, host feasibility
 and a passing gate. Feedback contains lineage and service summaries; references
 require explicit projection. Holdout runs after winner selection and never feeds
 another proposal round. Host split validation checks declared group/content keys;
-ID disjointness alone does not establish independence. Search v6 supports validated
+ID disjointness alone does not establish independence. Search v7 supports validated
 round-trip restoration without invoking proposal or evaluation callbacks. See
 [bounded search](docs/search-contract.md).
 
@@ -222,7 +231,7 @@ modules are included: core, contracttest and integrations/recipes. The caller's
 HEAD, index, worktree and tags remain unchanged. See
 [release safety and recovery](docs/release.md).
 
-Optimizer candidate records use schema v2 (`ParentRevision`); search v6 includes concrete provenance and bounded received counts. See [migration](docs/optimizer-remediation.md).
+Optimizer candidate records use schema v2 (`ParentRevision`); search v7 includes concrete provenance and bounded received counts. See [migration](docs/optimizer-remediation.md).
 
 
 For the current API, use the [runnable quickstart](docs/quickstart.md),

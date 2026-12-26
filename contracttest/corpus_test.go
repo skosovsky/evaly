@@ -93,10 +93,12 @@ func wireSchemaPath(name string) string {
 	switch name {
 	case "scenario", "comparison-policy":
 		version = 2
-	case "experiment", "assessment", "observation-result", "http-request", "http-response", "comparison":
+	case "experiment", "assessment", "observation-result", "http-request", "http-response":
 		version = 3
+	case "comparison":
+		version = 4
 	case "search":
-		version = 6
+		version = 7
 	case "candidate":
 		version = 2
 	}
@@ -520,4 +522,70 @@ func exactBoundaryNeighbour(n json.Number, delta int64) json.Number {
 		panic("nonintegral generated boundary has invalid precision")
 	}
 	return json.Number(shifted.FloatString(precision))
+}
+
+func TestComparisonExecutionWireBreak(t *testing.T) {
+	// Arrange.
+	values := generatedWireValues(t)
+	for _, kind := range []string{"comparison", "search"} {
+		checkComparisonBreak(t, kind, values[kind])
+	}
+}
+
+func checkComparisonBreak(t *testing.T, kind string, value any) {
+	t.Helper()
+	engine := compile(t, kind)
+	raw, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"root", "history", "holdout"} {
+		if kind == "comparison" && path != "root" {
+			continue
+		}
+		for _, field := range []string{"version", "baseline_execution", "candidate_execution", "side", "grades", "grading_state", "reason", "cleanup_text"} {
+			if kind == "search" && path == "root" && field != "version" {
+				continue
+			}
+			doc := brokenComparison(t, raw, kind, path, field)
+			mutated, marshalErr := json.Marshal(doc)
+			if marshalErr != nil {
+				t.Fatal(marshalErr)
+			}
+			// Act.
+			schemaErr := engine.Validate(decodeDocument(t, mutated))
+			runtimeErr := runtimeDecode(kind, mutated)
+			// Assert.
+			if schemaErr == nil || runtimeErr == nil {
+				t.Fatalf("%s %s %s schema=%v runtime=%v", kind, path, field, schemaErr, runtimeErr)
+			}
+		}
+	}
+}
+
+func brokenComparison(t *testing.T, raw []byte, kind, path, field string) map[string]any {
+	t.Helper()
+	doc := decodeDocument(t, raw).(map[string]any)
+	part := doc
+	switch path {
+	case "history":
+		part = doc["History"].([]any)[0].(map[string]any)["Comparison"].(map[string]any)
+	case "holdout":
+		part = doc["HoldoutComparison"].(map[string]any)
+	}
+	switch field {
+	case "version":
+		part["version"] = 3
+		if kind == "search" && path == "root" {
+			delete(part, "version")
+			part["Version"] = 6
+		}
+	case "cleanup_text":
+		part["trials"].([]any)[0].(map[string]any)["Cleanup"].(map[string]any)["reason"] = "private"
+	case "baseline_execution", "candidate_execution":
+		delete(part, field)
+	default:
+		delete(part["trials"].([]any)[0].(map[string]any), field)
+	}
+	return doc
 }

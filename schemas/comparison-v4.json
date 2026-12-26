@@ -1,5 +1,5 @@
 {
-  "$id": "urn:evaly:comparison:3",
+  "$id": "urn:evaly:comparison:4",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -89,6 +89,147 @@
       ],
       "type": "object"
     },
+    "baseline_execution": {
+      "additionalProperties": false,
+      "properties": {
+        "assertion_policy": {
+          "enum": [
+            "all",
+            "any"
+          ],
+          "type": "string"
+        },
+        "attempts": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "budget_exhausted": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cancelled": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cleanup_failures": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "completed": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dispatched": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "grades": {
+          "additionalProperties": false,
+          "properties": {
+            "grader_error": {
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "insufficient_evidence": {
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "not_applicable": {
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "scored": {
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "skipped": {
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "scored",
+            "not_applicable",
+            "insufficient_evidence",
+            "grader_error",
+            "skipped"
+          ],
+          "type": "object"
+        },
+        "infrastructure_stop": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "partial_grading": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "planned_slots": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "setup_error": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "started": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "sealed",
+            "incomplete"
+          ],
+          "type": "string"
+        },
+        "target_error": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "usage_errors": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "state",
+        "started",
+        "assertion_policy",
+        "planned_slots",
+        "attempts",
+        "dispatched",
+        "completed",
+        "setup_error",
+        "target_error",
+        "cancelled",
+        "budget_exhausted",
+        "infrastructure_stop",
+        "cleanup_failures",
+        "usage_errors",
+        "partial_grading",
+        "grades"
+      ],
+      "type": "object"
+    },
     "candidate": {
       "type": "string"
     },
@@ -172,6 +313,147 @@
         "grader_failures",
         "cleanup_failures",
         "excluded"
+      ],
+      "type": "object"
+    },
+    "candidate_execution": {
+      "additionalProperties": false,
+      "properties": {
+        "assertion_policy": {
+          "enum": [
+            "all",
+            "any"
+          ],
+          "type": "string"
+        },
+        "attempts": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "budget_exhausted": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cancelled": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cleanup_failures": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "completed": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dispatched": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "grades": {
+          "additionalProperties": false,
+          "properties": {
+            "grader_error": {
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "insufficient_evidence": {
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "not_applicable": {
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "scored": {
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "skipped": {
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "scored",
+            "not_applicable",
+            "insufficient_evidence",
+            "grader_error",
+            "skipped"
+          ],
+          "type": "object"
+        },
+        "infrastructure_stop": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "partial_grading": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "planned_slots": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "setup_error": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "started": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "sealed",
+            "incomplete"
+          ],
+          "type": "string"
+        },
+        "target_error": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "usage_errors": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "state",
+        "started",
+        "assertion_policy",
+        "planned_slots",
+        "attempts",
+        "dispatched",
+        "completed",
+        "setup_error",
+        "target_error",
+        "cancelled",
+        "budget_exhausted",
+        "infrastructure_stop",
+        "cleanup_failures",
+        "usage_errors",
+        "partial_grading",
+        "grades"
       ],
       "type": "object"
     },
@@ -424,7 +706,7 @@
         "properties": {
           "Attempt": {
             "maximum": 9223372036854775807,
-            "minimum": -9223372036854775808,
+            "minimum": 0,
             "type": "integer"
           },
           "CaseID": {
@@ -437,6 +719,32 @@
             "additionalProperties": false,
             "properties": {
               "reason": {
+                "enum": [
+                  "",
+                  "unspecified",
+                  "setup_failure",
+                  "setup_cancelled",
+                  "unsupported_case_evidence",
+                  "codec_failure",
+                  "cancelled_before_prepare",
+                  "reservation_failure",
+                  "release_failure",
+                  "dispatch_claim_failure",
+                  "cancelled_before_dispatch",
+                  "target_failure",
+                  "target_cancelled",
+                  "critical_evidence_loss",
+                  "invalid_usage",
+                  "reconciliation_failure",
+                  "grading_cancelled",
+                  "projection_unavailable",
+                  "grader_budget_exhausted",
+                  "grader_release_failure",
+                  "grader_dispatch_claim_failure",
+                  "grader_reconciliation_failure",
+                  "cleanup_failure",
+                  "infrastructure_stop"
+                ],
                 "type": "string"
               },
               "state": {
@@ -464,7 +772,7 @@
           },
           "Repeat": {
             "maximum": 9223372036854775807,
-            "minimum": -9223372036854775808,
+            "minimum": 0,
             "type": "integer"
           },
           "Reset": {
@@ -476,6 +784,14 @@
             "type": "integer"
           },
           "Status": {
+            "enum": [
+              "completed",
+              "target_error",
+              "setup_error",
+              "cancelled",
+              "budget_exhausted",
+              "infrastructure_stop"
+            ],
             "type": "string"
           },
           "Target": {
@@ -483,9 +799,162 @@
           },
           "TrialID": {
             "type": "string"
+          },
+          "dispatched": {
+            "type": "boolean"
+          },
+          "grades": {
+            "additionalProperties": false,
+            "properties": {
+              "grader_error": {
+                "maximum": 9223372036854775807,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "insufficient_evidence": {
+                "maximum": 9223372036854775807,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "not_applicable": {
+                "maximum": 9223372036854775807,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "scored": {
+                "maximum": 9223372036854775807,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "skipped": {
+                "maximum": 9223372036854775807,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "scored",
+              "not_applicable",
+              "insufficient_evidence",
+              "grader_error",
+              "skipped"
+            ],
+            "type": "object"
+          },
+          "grading_state": {
+            "enum": [
+              "complete",
+              "partial"
+            ],
+            "type": "string"
+          },
+          "grading_stop_reason": {
+            "enum": [
+              "",
+              "unspecified",
+              "setup_failure",
+              "setup_cancelled",
+              "unsupported_case_evidence",
+              "codec_failure",
+              "cancelled_before_prepare",
+              "reservation_failure",
+              "release_failure",
+              "dispatch_claim_failure",
+              "cancelled_before_dispatch",
+              "target_failure",
+              "target_cancelled",
+              "critical_evidence_loss",
+              "invalid_usage",
+              "reconciliation_failure",
+              "grading_cancelled",
+              "projection_unavailable",
+              "grader_budget_exhausted",
+              "grader_release_failure",
+              "grader_dispatch_claim_failure",
+              "grader_reconciliation_failure",
+              "cleanup_failure",
+              "infrastructure_stop"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "",
+              "unspecified",
+              "setup_failure",
+              "setup_cancelled",
+              "unsupported_case_evidence",
+              "codec_failure",
+              "cancelled_before_prepare",
+              "reservation_failure",
+              "release_failure",
+              "dispatch_claim_failure",
+              "cancelled_before_dispatch",
+              "target_failure",
+              "target_cancelled",
+              "critical_evidence_loss",
+              "invalid_usage",
+              "reconciliation_failure",
+              "grading_cancelled",
+              "projection_unavailable",
+              "grader_budget_exhausted",
+              "grader_release_failure",
+              "grader_dispatch_claim_failure",
+              "grader_reconciliation_failure",
+              "cleanup_failure",
+              "infrastructure_stop"
+            ],
+            "type": "string"
+          },
+          "side": {
+            "enum": [
+              "baseline",
+              "candidate"
+            ],
+            "type": "string"
+          },
+          "started": {
+            "type": "boolean"
+          },
+          "usage_error": {
+            "enum": [
+              "",
+              "unspecified",
+              "setup_failure",
+              "setup_cancelled",
+              "unsupported_case_evidence",
+              "codec_failure",
+              "cancelled_before_prepare",
+              "reservation_failure",
+              "release_failure",
+              "dispatch_claim_failure",
+              "cancelled_before_dispatch",
+              "target_failure",
+              "target_cancelled",
+              "critical_evidence_loss",
+              "invalid_usage",
+              "reconciliation_failure",
+              "grading_cancelled",
+              "projection_unavailable",
+              "grader_budget_exhausted",
+              "grader_release_failure",
+              "grader_dispatch_claim_failure",
+              "grader_reconciliation_failure",
+              "cleanup_failure",
+              "infrastructure_stop"
+            ],
+            "type": "string"
           }
         },
         "required": [
+          "started",
+          "side",
+          "dispatched",
+          "reason",
+          "usage_error",
+          "grading_state",
+          "grading_stop_reason",
+          "grades",
           "ExperimentID",
           "TrialID",
           "CaseID",
@@ -574,7 +1043,7 @@
       "type": "string"
     },
     "version": {
-      "const": 3,
+      "const": 4,
       "maximum": 9223372036854775807,
       "minimum": -9223372036854775808,
       "type": "integer",
@@ -582,6 +1051,8 @@
     }
   },
   "required": [
+    "baseline_execution",
+    "candidate_execution",
     "trials",
     "version",
     "revision",

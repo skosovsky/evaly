@@ -1,6 +1,6 @@
 # Current API and artifact migration
 
-This is the authoritative migration guide for the 6 October 2026 remediation.
+This guide covers the v0.5.0 artifact formats.
 The current contracts and schemas define supported formats. Historical reports
 describe the commits they checked; they are not alternate current contracts.
 There are no deprecated aliases, legacy readers or automatic artifact migration.
@@ -9,8 +9,9 @@ There are no deprecated aliases, legacy readers or automatic artifact migration.
 |---|---:|
 | envelope, dataset, evidence, view, observation, calibration | 1 |
 | candidate, scenario, comparison-policy | 2 |
-| experiment, assessment, observation-result, comparison, HTTP request/response | 3 |
-| search | 6 |
+| experiment, assessment, observation-result, HTTP request/response | 3 |
+| comparison | 4 |
+| search | 7 |
 
 All 16 schema files are under `schemas/`. Replaced versions are unsupported.
 Do not change a stored version number and recompute its checksum to simulate
@@ -64,7 +65,7 @@ See [preflight](preflight.md) and [concurrency](concurrency.md).
 Rename GatePolicy.MinimumQuality to QualityThreshold (`quality_threshold` on the
 wire). It is a lower bound for higher-is-better and an upper bound for
 lower-is-better; equality passes. The safe failure reason also becomes
-quality_threshold. Comparison is v3, policy v2 and search v6 because they contain
+quality_threshold. Comparison is v4, policy v2 and search v7 because they contain
 the changed gate/comparison representation.
 
 NumericObjective has only Descriptor. Move GraderID/MetricName into
@@ -78,7 +79,7 @@ separate. Rename Calibrate to EvaluateBinaryAgreement: it reports binary agreeme
 and confusion, without fitting probabilities or learning thresholds.
 
 Candidate/Proposal/Lineage Parent becomes ParentRevision; candidate artifacts use
-v2. Search v6 validates ordered attempts, derived lists/ranking/usage/states and
+v2. Search v7 validates ordered attempts, derived lists/ranking/usage/states and
 legal terminal phase combinations; it binds callback experiments to concrete
 datasets and derived IDs before accepting them. Provenance includes dataset and
 baseline revisions. Candidate limits bound received counts, not arbitrary host
@@ -100,11 +101,9 @@ idempotency, unknown liability, conflicts and concurrent claim-once. Hosts shoul
 rerun conformance for their adapters. Passing pre-cancellation tests does not
 prove in-flight callback cooperation. See [conformance](conformance-contract.md).
 
-Only the root module is released; contracttest is test-only. Release uses a
-disposable checkout, exact staged go.mod and exact atomic tag refspec. Source
-HEAD/index/worktree/tags are preserved. Read the explicit remote-outcome recovery
-instructions in [release contract](release.md). Linux-compatible editing is used;
-local fixtures were executed on macOS, not certified on Linux or real remotes.
+The root, contracttest and integrations/recipes modules are released together.
+See the [release contract](release.md) for source and candidate revisions,
+atomic publication and recovery.
 
 ## Optional streaming composition
 

@@ -2,7 +2,7 @@
 
 `evaly compare --store DIR --baseline ID --candidate ID --policy FILE` requires
 an explicit JSON `ComparisonPolicy` version 2. The policy contains `version`,
-`objective_kind` (`assertion` or `numeric`), a complete task-03 `objective`
+`objective_kind` (`assertion` or `numeric`), a complete `objective`
 identity, and `gate`. No policy is inferred from target names or fixtures.
 
 Assertion descriptions must exactly match the built-in assertion objective
@@ -18,6 +18,18 @@ fields, null scalars and old versions. Semantic validation precedes artifact
 loading. A comparison uses its declared objective and gate, publishes the sealed
 comparison and exits 0 (pass), 1 (fail), 2 (inconclusive), or 3 (invalid arguments,
 unsupported policy, invalid comparison or infrastructure failure).
+
+When two participants contradict their shared pair schedule, compare exits 3
+before writing a comparison artifact.
+
+Comparison v4 output separates planned slots and attempts from measured
+cases over eligible cases and matched pairs over common eligible cases.
+Unavailable quality statistics and intervals are explicit on invalid input.
+The report includes both plan rules, the objective rule, direction, quality
+and regression thresholds, side and pair coverage limits and sample sizes.
+Trials carry a side label, target dispatch, grader counts by status, skipped
+graders and execution reason codes. Exit status describes comparison quality.
+The application decides whether execution was healthy and safe.
 
 Output reports each trial's case and revision, seed, target revision, fixture,
 reset and evidence revision. These are host replay coordinates, not runnable
@@ -67,5 +79,7 @@ fixture accepts `--id`, `--behavior`, `--seed`, `--case`; compare accepts
 `--baseline`, `--candidate`, `--policy`. Unknown commands, irrelevant flags,
 positionals, missing required values and invalid IDs/fixture behavior reject with
 exit 3 before opening/creating a store. Compare policy decoding/resolution also
-precedes opening the store. Existing comparison exit classes and replay output
-are unchanged; flags previously accepted but ignored are now errors.
+precedes opening the store. Comparison exit classes and replay coordinates
+are unchanged. The text layout uses `baseline trial` and `candidate trial`
+instead of `host trial` and includes repeat and attempt numbers. Previously
+ignored flags now return an error.

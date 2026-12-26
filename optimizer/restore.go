@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"math"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 
@@ -49,9 +50,19 @@ func ValidateResult(r Result) error {
 	if err := validateResultRounds(r, dispatch); err != nil {
 		return err
 	}
+	if !distinctRevisions(r.Provenance) || !distinctExperimentRevisions(r) || !sameCalibrationCases(r) {
+		return evaly.ErrConflict
+	}
+	var baseline *evaly.Comparison
 	for _, entry := range r.History {
 		if err := validateResultEvaluation(r, entry, dispatch, candidate); err != nil {
 			return err
+		}
+		if entry.Comparison != nil {
+			if baseline != nil && !sameBaseline(baseline, entry.Comparison) {
+				return evaly.ErrConflict
+			}
+			baseline = entry.Comparison
 		}
 	}
 	expected, err := validateResultRanking(r, candidate)
@@ -61,7 +72,13 @@ func ValidateResult(r Result) error {
 	if err = validateResultSelection(r, candidate, expected); err != nil {
 		return err
 	}
-	return validateResultHoldout(r)
+	if baseline != nil && r.HoldoutComparison != nil && baseline.Policy != r.HoldoutComparison.Policy {
+		return evaly.ErrConflict
+	}
+	if err := validateResultHoldout(r); err != nil {
+		return err
+	}
+	return validateSearchSnapshots(r, baseline)
 }
 
 func RestoreResult[T any](r Result, c evaly.Codec[T]) (Result, error) {
@@ -92,22 +109,37 @@ func RestoreResult[T any](r Result, c evaly.Codec[T]) (Result, error) {
 	return out, nil
 }
 
-func validateComparison(c evaly.Comparison) error {
-	if c.Version != evaly.ComparisonVersion || evaly.ValidateObjectiveIdentity(c.Objective) != nil {
+// Both comparisons have already been checked against their candidate snapshots.
+func sameBaseline(a, b *evaly.Comparison) bool {
+	n := a.BaselineExecution.Attempts
+	return a.Policy == b.Policy && a.BaselineExecution == b.BaselineExecution &&
+		slices.Equal(a.Trials[:n], b.Trials[:n])
+}
+
+func validateComparison(c evaly.Comparison, r evaly.ExperimentRecord) error {
+	if identityChanged(c) || c.BaselineExecution.State != sealedState ||
+		evaly.ValidateObjectiveIdentity(c.Objective) != nil {
 		return evaly.ErrInvalid
 	}
-	revision := c.Revision
-	c.Revision = ""
-	b, e := json.Marshal(c)
-	if e != nil {
-		return e
+	exp, err := evaly.RestoreExperiment(r)
+	if err != nil {
+		return err
 	}
-	b, e = evaly.CanonicalJSON(b)
-	if e != nil {
-		return e
+	if err = c.ValidateExecution(exp); err != nil {
+		return err
 	}
-	h := sha256.Sum256(b)
-	if hex.EncodeToString(h[:]) != revision {
+	cases := map[string]string{}
+	seen := map[string]bool{}
+	for _, cs := range r.Manifest.Cases {
+		cases[cs.ID] = cs.Revision
+	}
+	for _, row := range c.Trials[:c.BaselineExecution.Attempts] {
+		if cases[row.CaseID] != row.CaseRevision {
+			return evaly.ErrConflict
+		}
+		seen[row.CaseID] = true
+	}
+	if len(cases) != len(seen) {
 		return evaly.ErrConflict
 	}
 	return nil
@@ -203,8 +235,9 @@ func validateEvaluationArtifacts(r Result, entry Evaluation) error {
 			entry.Experiment.Manifest.Dataset != r.Provenance.Calibration {
 			return evaly.ErrConflict
 		}
-		if _, e := evaly.RestoreExperiment(*entry.Experiment); e != nil {
-			return e
+		if entry.Comparison == nil {
+			_, err := evaly.RestoreExperiment(*entry.Experiment)
+			return err
 		}
 	}
 	if entry.Comparison == nil {
@@ -222,7 +255,7 @@ func validateEvaluationArtifacts(r Result, entry Evaluation) error {
 		return evaly.ErrInvalid
 	}
 
-	if e := validateComparison(*entry.Comparison); e != nil {
+	if e := validateComparison(*entry.Comparison, *entry.Experiment); e != nil {
 		return e
 	}
 
@@ -372,8 +405,9 @@ func validateResultHoldout(r Result) error {
 			r.Holdout.Manifest.Dataset != r.Provenance.Holdout {
 			return evaly.ErrConflict
 		}
-		if _, e := evaly.RestoreExperiment(*r.Holdout); e != nil {
-			return e
+		if r.HoldoutComparison == nil {
+			_, err := evaly.RestoreExperiment(*r.Holdout)
+			return err
 		}
 	}
 	if r.HoldoutComparison != nil {
@@ -384,7 +418,7 @@ func validateResultHoldout(r Result) error {
 			r.HoldoutComparison.Objective != r.Objective || r.HoldoutComparison.Baseline != r.Provenance.HoldoutBaseline {
 			return evaly.ErrConflict
 		}
-		if e := validateComparison(*r.HoldoutComparison); e != nil {
+		if e := validateComparison(*r.HoldoutComparison, *r.Holdout); e != nil {
 			return e
 		}
 	}
@@ -392,3 +426,187 @@ func validateResultHoldout(r Result) error {
 }
 
 func invalidQuality(value float64) bool { return math.IsNaN(value) || math.IsInf(value, 0) }
+
+func distinctRevisions(p Provenance) bool {
+	seen := map[string]bool{}
+	for _, rev := range []string{p.Training, p.Calibration, p.Holdout, p.CalibrationBaseline, p.HoldoutBaseline} {
+		data, err := hex.DecodeString(rev)
+		if err != nil || len(data) != sha256.Size || hex.EncodeToString(data) != rev || seen[rev] {
+			return false
+		}
+		seen[rev] = true
+	}
+	return true
+}
+
+func validateSearchSnapshots(r Result, baseline *evaly.Comparison) error {
+	held := map[string]bool{}
+	if r.Holdout != nil {
+		if r.Holdout.Manifest.Revision == r.Provenance.CalibrationBaseline ||
+			r.Holdout.Manifest.Revision == r.Provenance.HoldoutBaseline && r.Holdout.Manifest.State != sealedState {
+			return evaly.ErrConflict
+		}
+		for _, cs := range r.Holdout.Manifest.Cases {
+			held[cs.ID] = true
+		}
+	}
+	if c := r.HoldoutComparison; c != nil {
+		for _, t := range c.Trials {
+			held[t.CaseID] = true
+		}
+	}
+	if baseline != nil {
+		for _, t := range baseline.Trials {
+			if held[t.CaseID] {
+				return evaly.ErrConflict
+			}
+		}
+	}
+	if !consistentCalibrationPlans(r.History) || !consistentSearchEvidence(r) {
+		return evaly.ErrConflict
+	}
+	return validateCalibrationSnapshots(r, baseline, held)
+}
+
+func validateCalibrationSnapshots(r Result, baseline *evaly.Comparison, held map[string]bool) error {
+	for _, entry := range r.History {
+		if entry.Experiment == nil {
+			continue
+		}
+		m := entry.Experiment.Manifest
+		if m.Revision == r.Provenance.HoldoutBaseline ||
+			m.Revision == r.Provenance.CalibrationBaseline &&
+				(m.State != sealedState || m.Lifecycle.Isolation != evaly.Isolated) {
+			return evaly.ErrConflict
+		}
+		for _, cs := range m.Cases {
+			if held[cs.ID] {
+				return evaly.ErrConflict
+			}
+		}
+		if baseline != nil && m.Revision == baseline.Baseline {
+			exp, err := evaly.RestoreExperiment(*entry.Experiment)
+			if err != nil || !matchesLocalBaseline(r, exp) {
+				return evaly.ErrConflict
+			}
+		}
+	}
+	return nil
+}
+
+func distinctExperimentRevisions(r Result) bool {
+	p := r.Provenance
+	seen := map[string]bool{p.Training: true, p.Calibration: true, p.Holdout: true}
+	if r.Holdout != nil {
+		seen[r.Holdout.Manifest.Revision] = true
+	}
+	for _, entry := range r.History {
+		if entry.Experiment == nil {
+			continue
+		}
+		rev := entry.Experiment.Manifest.Revision
+		if seen[rev] {
+			return false
+		}
+		seen[rev] = true
+	}
+	return r.Holdout == nil ||
+		(r.Holdout.Manifest.Revision != p.Training && r.Holdout.Manifest.Revision != p.Calibration && r.Holdout.Manifest.Revision != p.Holdout)
+}
+
+func sameCalibrationCases(r Result) bool {
+	var first *evaly.ExperimentManifest
+	for _, entry := range r.History {
+		if entry.Experiment == nil {
+			continue
+		}
+		m := &entry.Experiment.Manifest
+		if first != nil && (m.Selection != first.Selection || !slices.Equal(m.Cases, first.Cases)) {
+			return false
+		}
+		first = m
+	}
+	return true
+}
+
+func matchesLocalBaseline(r Result, baseline evaly.Experiment) bool {
+	for _, entry := range r.History {
+		if entry.Comparison == nil {
+			continue
+		}
+		candidate, err := evaly.RestoreExperiment(*entry.Experiment)
+		if err != nil || entry.Comparison.ValidateExperiments(baseline, candidate) != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// Compatibility is an equivalence relation on sealed, isolated manifests.
+// One compatible candidate fixes the plan even without the original baseline.
+func consistentCalibrationPlans(history []Evaluation) bool {
+	const incompatible = "incompatible_manifests"
+	var witness *evaly.ExperimentManifest
+	for _, e := range history {
+		if e.Comparison != nil && !slices.Contains(e.Comparison.Reasons, incompatible) {
+			witness = &e.Experiment.Manifest
+			break
+		}
+	}
+	if witness == nil {
+		return true
+	}
+	for _, e := range history {
+		if e.Comparison != nil &&
+			e.Comparison.ValidateBaselinePlan(*witness, e.Experiment.Manifest) != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// Evidence revisions identify the same sealed capture across both phases.
+// Only completed targets on sealed baselines establish an evidence outcome.
+func consistentSearchEvidence(r Result) bool {
+	states := map[string]bool{}
+	for _, entry := range r.History {
+		if !observeEvidence(states, entry.Experiment, entry.Comparison) {
+			return false
+		}
+	}
+	return observeEvidence(states, r.Holdout, r.HoldoutComparison)
+}
+
+func observeEvidence(states map[string]bool, exp *evaly.ExperimentRecord, c *evaly.Comparison) bool {
+	if exp == nil {
+		return c == nil
+	}
+	for _, t := range exp.Trials {
+		if !rememberEvidence(states, t.Evidence.Revision, t.Evidence.State != sealedState) {
+			return false
+		}
+	}
+	if c == nil {
+		return true
+	}
+	rows := c.Trials[:c.BaselineExecution.Attempts]
+	const loss = "critical_evidence_loss"
+	critical := exp.Manifest.CriticalEvidence && !slices.Contains(c.Reasons, "incompatible_manifests")
+	for _, t := range rows {
+		critical = critical || t.Reason == loss
+	}
+	if critical {
+		for _, t := range rows {
+			if t.Status == evaly.Completed && !rememberEvidence(states, t.EvidenceRevision, t.Reason == loss) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func rememberEvidence(states map[string]bool, rev string, missing bool) bool {
+	old, ok := states[rev]
+	states[rev] = missing
+	return !ok || old == missing
+}

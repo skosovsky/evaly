@@ -144,6 +144,9 @@ func (a *attemptAudit) validateAttempt(entry Evaluation, received CandidateLinea
 		received.Algorithm != a.result.Algorithm {
 		return evaly.ErrConflict
 	}
+	if !a.validAttemptStop(entry, round) {
+		return evaly.ErrConflict
+	}
 	if err := validateAttemptState(entry); err != nil {
 		return err
 	}
@@ -338,4 +341,24 @@ func validateSelectedStop(r Result, selected bool) error {
 		}
 	}
 	return nil
+}
+
+func (a *attemptAudit) validAttemptStop(entry Evaluation, round int) bool {
+	r := a.result
+	terminal := a.position == len(r.History)-1 && round == len(r.RoundHistory)-1 && r.State == stoppedState &&
+		r.RoundHistory[round].State == stoppedState
+	if exhaustedBudget(entry.Experiment) {
+		return terminal && r.Reason == evaluationBudget
+	}
+	switch entry.Reason {
+	case comparisonFailure:
+		return terminal &&
+			(r.Reason == comparisonFailure || r.Reason == deadlineReason || r.Reason == "evaluation_usage_failure")
+	case evaluationBudget:
+		return terminal && (r.Reason == evaluationBudget || r.Reason == deadlineReason)
+	case candidateDecoding:
+		return terminal
+	default:
+		return true
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 
@@ -130,7 +131,7 @@ func (s *searchExecution[T, I, R]) preflightMeasurement() error {
 	if e != nil {
 		return e
 	}
-	if cmp.Verdict == evaly.GateInvalid {
+	if cmp.Verdict == evaly.GateInvalid || cmp.Objective != s.result.Objective {
 		return evaly.ErrInvalid
 	}
 	if s.config.SplitValidator != nil {
@@ -263,7 +264,8 @@ func (s *searchExecution[T, I, R]) proposeRound(round int) (Round, ProposalResul
 	}
 	s.recordReceived(&rr, proposal)
 	rr.Usage = proposal.Usage
-	if s.config.Proposal.Revision() != s.result.ProposalRevision || s.config.Codec.Identity() != s.codecIdentity {
+	if s.config.Proposal.Revision() != s.result.ProposalRevision || s.config.Codec.Identity() != s.codecIdentity ||
+		s.config.Objective.Identity() != s.result.Objective {
 		err = evaly.ErrConflict
 	}
 	usageErr := s.reconcile(res, proposal.Usage)
@@ -349,7 +351,11 @@ func (s *searchExecution[T, I, R]) evaluateCandidate(round, index int, p Proposa
 	if s.ctx.Err() != nil {
 		s.stop(deadlineReason)
 	}
+	s.checkObjective(&entry)
 	s.projectFeedback(&entry)
+	if s.config.FeedbackProjector != nil {
+		s.checkObjective(&entry)
+	}
 	s.result.History = append(s.result.History, entry)
 	f := Feedback{
 		Candidate: CandidateLineage{
@@ -436,7 +442,7 @@ func (s *searchExecution[T, I, R]) measureCandidate(
 	candidate Candidate[T],
 	experiment evaly.Experiment,
 ) {
-	comparison, err := evaly.Compare(s.config.CalibrationBaseline, experiment, s.config.Objective, s.config.Gate)
+	comparison, err := s.compare(s.config.CalibrationBaseline, experiment)
 	if err != nil {
 		entry.State = failedState
 		entry.Reason = comparisonFailure
@@ -534,24 +540,41 @@ func (s *searchExecution[T, I, R]) projectFeedback(entry *Evaluation) {
 	}
 }
 func (s *searchExecution[T, I, R]) checkEvaluationBudget(entry Evaluation) {
-	if entry.Experiment == nil {
-		return
-	}
-	for _, trial := range entry.Experiment.Trials {
-		s.checkTrialBudget(trial)
-	}
-}
-func (s *searchExecution[T, I, R]) checkTrialBudget(trial evaly.TrialRecord) {
-	if trial.Status == evaly.BudgetExhausted {
+	if exhaustedBudget(entry.Experiment) {
 		s.stop(evaluationBudget)
 	}
-	for _, grade := range trial.Grades {
-		for _, reason := range grade.Reasons {
-			if reason == "grader_budget_exhausted" {
-				s.stop(evaluationBudget)
-			}
+}
+
+func exhaustedBudget(record *evaly.ExperimentRecord) bool {
+	if record == nil {
+		return false
+	}
+	for _, trial := range record.Trials {
+		if trial.Status == evaly.BudgetExhausted ||
+			(trial.Status == evaly.Cancelled && (trial.Reason == "reservation_failure" || trial.Reason == "dispatch_claim_failure")) ||
+			trial.GradingStopReason == "grader_budget_exhausted" ||
+			trial.GradingStopReason == "grader_dispatch_claim_failure" {
+			return true
 		}
 	}
+	return false
+}
+
+func identityChanged(c evaly.Comparison) bool {
+	const change = "objective_identity_changed"
+	return slices.Contains(c.Reasons, change) ||
+		(c.MeasurementDiagnostic != nil && c.MeasurementDiagnostic.Category == change)
+}
+
+func (s *searchExecution[T, I, R]) compare(baseline, experiment evaly.Experiment) (evaly.Comparison, error) {
+	if s.config.Objective.Identity() != s.result.Objective {
+		return evaly.Comparison{}, evaly.ErrConflict
+	}
+	comparison, err := evaly.Compare(baseline, experiment, s.config.Objective, s.config.Gate)
+	if err == nil && (comparison.Objective != s.result.Objective || identityChanged(comparison)) {
+		return evaly.Comparison{}, evaly.ErrConflict
+	}
+	return comparison, err
 }
 
 func (s *searchExecution[T, I, R]) selectWinner() {
@@ -641,12 +664,7 @@ func (s *searchExecution[T, I, R]) evaluateHoldout() {
 	case s.ctx.Err() != nil:
 		s.stop(deadlineReason)
 	default:
-		comparison, err := evaly.Compare(
-			s.config.HoldoutBaseline,
-			held,
-			s.config.Objective,
-			s.config.Gate,
-		)
+		comparison, err := s.compare(s.config.HoldoutBaseline, held)
 		if err != nil {
 			s.stop("holdout_comparison_failure")
 		} else {
@@ -697,5 +715,23 @@ func (s *searchExecution[T, I, R]) recordReceived(rr *Round, proposal ProposalRe
 				Revision:       "",
 			},
 		)
+	}
+}
+
+func (s *searchExecution[T, I, R]) checkObjective(entry *Evaluation) {
+	if s.config.Objective.Identity() == s.result.Objective {
+		return
+	}
+	if entry.Comparison != nil {
+		entry.Comparison = nil
+		entry.Quality = nil
+		entry.State = failedState
+		entry.Reason = comparisonFailure
+		entry.Feasible = false
+		entry.FeasibilityReason = ""
+		entry.References = []string{}
+	}
+	if s.result.State != stoppedState || entry.Reason == comparisonFailure {
+		s.stop(comparisonFailure)
 	}
 }
