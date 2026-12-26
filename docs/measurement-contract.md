@@ -123,7 +123,7 @@ preference checks are separate paid decisions and do not change the gate.
 
 ### Cost and order control
 
-Run `go test -v ./examples/reassessment` or copy its two Go test files
+Run `go test -v ./examples/reassessment` or copy report_test.go and checks_test.go
 into a consumer module. The example uses six synthetic monthly reports.
 A replacement model scores the saved variance explanations against a
 0.9 tone threshold. Without a retained period match and report revision
@@ -143,3 +143,42 @@ and ordering policy. For k alternatives one balanced round would cost
 a measured multi-option selection problem with order controls and an
 agreed budget. Check the replacement judge against reviewed labels before
 adoption. The simulated threshold reversal provides no agreement evidence.
+
+## Host diagnostics for channels and repeated runs
+
+Run the external examples with `go test -count=1 -v ./examples/quality`.
+The two examples use independent synthetic datasets. Keep GatePolicy and
+repeat-mean-case-mean-v1 unchanged. Additional diagnostics are local views.
+Do not persist them as fields of Comparison or use them to override a gate.
+
+1. A phone dialogue and a chat dialogue each have two dependent responses.
+   The host requires both responses to pass and submits one case per dialogue
+   before interval estimation. Phone changes from 1 to 0 and chat from 0 to 1.
+   The overall means are 0.5, matched N is two and delta is zero. Use the
+   complete CaseIdentity as an external index key. A stale revision is an
+   error. Give each selection its own revision. Show each exclusion, matched
+   N and coverage. Rank raw candidate minus baseline differences in ascending
+   order for success and descending order for failure. A missing channel has
+   no mean, worst pair or coverage denominator. A single pair has a degenerate
+   interval and cannot support inference. Selecting the worst observed channel
+   supplies no evidence of statistical significance.
+2. Two cases each have two scheduled repeats. Compare 11/00 with 10/01.
+   Average success is 0.5 for each. At least one succeeds in 1/2 versus 2/2,
+   both succeed in 1/2 versus 0/2. Count the last attempt in each slot.
+   A failed preparation followed by success adds no slot. Report the number
+   of incomplete cases and the denominator separately. Show rates only for
+   complete cases and never treat missing results as failures. Without a
+   known population coverage is unavailable. Without any complete case all
+   three rates are unavailable. Repeats cannot increase independent N.
+
+Keep channel selection and repeat summaries in the host examples. The first
+depends on the client's dialogue boundaries. The second depends on its success
+rule and handling of incomplete cases. Reconsider each independently when two
+external consumers repeat the same calculation with the same denominator.
+For the third independent example see [expert agreement](calibration-contract.md#expert-review-before-calibration).
+
+Repeat availability follows the comparison's measurement rules. The final
+attempt must be completed with valid accounting, complete grading and a
+binary assertion result. A cleanup failure after grading does not erase the
+measurement. Check cleanup failures separately and withhold host approval
+even if all quality thresholds pass.
