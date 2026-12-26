@@ -4,6 +4,19 @@ Independent evaluation for typed Go targets. Cases, outputs, references and fixt
 handles are your types; evaly owns immutable snapshots, lifecycle and measurement.
 Core has no third-party dependencies, network calls, API keys or harness requirement.
 
+Check the [measurement verdict](docs/measurement-contract.md) after handling
+errors. A comparison can be invalid even when the call succeeds. The application
+also checks environment health, required observations and forbidden effects on
+every attempt, including retries.
+
+```go
+comparison, err := evaly.Compare(base, candidate, objective, policy)
+if err != nil {
+    return false, err
+}
+return comparison.Verdict == evaly.GatePass && healthy && complete && safe, nil
+```
+
 Execution revision 2 validates configuration before dispatch and reads only the
 selected immutable case for each attempt. `Assess` requires a fresh typed view
 factory; `SavedView.View` is a reference implementation. Pair judges receive

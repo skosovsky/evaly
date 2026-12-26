@@ -144,6 +144,15 @@ type NumericObjective struct {
 	Descriptor ObjectiveIdentity
 }
 
+func isNumericObjective(o Objective) bool {
+	switch o.(type) {
+	case NumericObjective, *NumericObjective:
+		return true
+	default:
+		return false
+	}
+}
+
 func (o NumericObjective) Identity() ObjectiveIdentity { return o.Descriptor }
 func (o NumericObjective) Validate() error {
 	if o.Descriptor.SourceGrader == "" || o.Descriptor.SourceMetric == "" || o.Descriptor.AssertionPolicy != "" {

@@ -1,6 +1,7 @@
 package evaly
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -123,7 +124,7 @@ type Comparison struct {
 func aggregate(
 	r ExperimentRecord,
 	objective Objective,
-	eligible map[string]bool,
+	eligible map[string]Eligibility,
 ) (Aggregate, map[string]float64, error) {
 	a := Aggregate{
 		Excluded:        []Exclusion{},
@@ -141,8 +142,8 @@ func aggregate(
 	values := map[string]float64{}
 	final := finalTrials(r, &a)
 	for _, cs := range r.Manifest.Cases {
-		if !eligible[cs.ID] {
-			a.Excluded = append(a.Excluded, Exclusion{cs.ID, "not_eligible"})
+		if choice := eligible[cs.ID]; !choice.Eligible {
+			a.Excluded = append(a.Excluded, Exclusion{cs.ID, choice.Reason})
 			continue
 		}
 		a.Eligible++
@@ -239,7 +240,7 @@ func Compare(baseline, candidate Experiment, objective Objective, p GatePolicy) 
 	if !compatible(b.Manifest, cv.Manifest) {
 		return invalidComparison(c, "incompatible_manifests")
 	}
-	eligible, eligibilityReasons, reason := comparisonEligibility(&c, b.Manifest, objective, id)
+	eligible, reason := comparisonEligibility(&c, b.Manifest, objective, id)
 	if reason != "" {
 		return invalidComparison(c, reason)
 	}
@@ -250,13 +251,6 @@ func Compare(baseline, candidate Experiment, objective Objective, p GatePolicy) 
 	ca, cvalues, e := aggregate(cv, objective, eligible)
 	if e != nil {
 		return invalidMeasurementComparison(c, "candidate", e)
-	}
-	for _, a := range []*Aggregate{&ba, &ca} {
-		for i := range a.Excluded {
-			if a.Excluded[i].Reason == "not_eligible" {
-				a.Excluded[i].Reason = eligibilityReasons[a.Excluded[i].CaseID]
-			}
-		}
 	}
 	c.BaselineAggregate = ba
 	c.CandidateAggregate = ca
@@ -477,6 +471,21 @@ func finalTrials(r ExperimentRecord, a *Aggregate) map[string]TrialRecord {
 	return final
 }
 
+func unavailableReason(t TrialRecord, found bool, graders int) string {
+	switch {
+	case !found:
+		return "trial_missing"
+	case t.Status != Completed:
+		return string(t.Status)
+	case t.UsageError != "":
+		return "usage_error"
+	case t.GradingState != gradingComplete || len(t.Grades) != graders:
+		return "grading_incomplete"
+	default:
+		return ""
+	}
+}
+
 func measureCase(
 	r ExperimentRecord,
 	cs CaseIdentity,
@@ -484,25 +493,17 @@ func measureCase(
 	objective Objective,
 	identity ObjectiveIdentity,
 ) (float64, string, error) {
+	numeric := isNumericObjective(objective)
 	reason := ""
 	sum := 0.0
 	for repeat := range r.Manifest.Plan.Repeats {
+		if reason != "" && !numeric {
+			break
+		}
 		t, ok := final[cs.ID+"/"+identityPart(repeat)]
-		if !ok {
-			reason = "trial_missing"
-			break
-		}
-		if t.Status != Completed {
-			reason = string(t.Status)
-			break
-		}
-		if t.UsageError != "" {
-			reason = "usage_error"
-			break
-		}
-		if t.GradingState != gradingComplete || len(t.Grades) != len(r.Manifest.Graders) {
-			reason = "grading_incomplete"
-			break
+		if missing := unavailableReason(t, ok, len(r.Manifest.Graders)); missing != "" {
+			reason = cmp.Or(reason, missing)
+			continue
 		}
 		cloned, e := cloneJSON(t)
 		if e != nil {
@@ -519,10 +520,10 @@ func measureCase(
 			return 0, "", measurementFailure(cs.ID, repeat, "measurement_invalid")
 		}
 		if !m.Present {
-			reason = m.Reason
-			break
+			reason = cmp.Or(reason, m.Reason)
+		} else if reason == "" {
+			sum = meanStep(sum, m.Value, repeat+1)
 		}
-		sum = meanStep(sum, m.Value, repeat+1)
 	}
 	return sum, reason, nil
 }
@@ -600,27 +601,25 @@ func comparisonEligibility(
 	m ExperimentManifest,
 	objective Objective,
 	id ObjectiveIdentity,
-) (map[string]bool, map[string]string, string) {
-	eligible := map[string]bool{}
-	eligibilityReasons := map[string]string{}
+) (map[string]Eligibility, string) {
+	eligible := map[string]Eligibility{}
 	for _, cs := range m.Cases {
 		v, e := objective.Eligible(cs)
 		if objective.Identity() != id {
-			return nil, nil, "objective_identity_changed"
+			return nil, "objective_identity_changed"
 		}
 		if e != nil {
-			return nil, nil, "eligibility_contract_error"
+			return nil, "eligibility_contract_error"
 		}
 		if (!v.Eligible && v.Reason == "") || (v.Eligible && v.Reason != "") {
-			return nil, nil, "eligibility_contract_invalid"
+			return nil, "eligibility_contract_invalid"
 		}
-		eligible[cs.ID] = v.Eligible
-		eligibilityReasons[cs.ID] = v.Reason
+		eligible[cs.ID] = v
 		if v.Eligible {
 			c.MatchedEligible++
 		}
 	}
-	return eligible, eligibilityReasons, ""
+	return eligible, ""
 }
 
 func matchedDifferences(c *Comparison, cases []CaseIdentity, bvalues, cvalues map[string]float64) []float64 {
@@ -710,9 +709,7 @@ func validateNumericObjectivePlan(
 	identity ObjectiveIdentity,
 	manifests ...ExperimentManifest,
 ) error {
-	switch objective.(type) {
-	case NumericObjective, *NumericObjective:
-	default:
+	if !isNumericObjective(objective) {
 		return nil
 	}
 	for _, manifest := range manifests {

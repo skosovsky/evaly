@@ -102,3 +102,54 @@ func localizedMeasurementFailure(
 		return base.Measure(trial)
 	}
 }
+
+func TestAuditExclusionReason(t *testing.T) {
+	// Arrange.
+	cfg := config(t, 3)
+	cfg.Plan.Repeats = 2
+	exp, err := evaly.Run(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, reject := range []bool{false, true} {
+		checkExclusion(t, exp, reject)
+	}
+}
+func checkExclusion(t *testing.T, exp evaly.Experiment, reject bool) {
+	t.Helper()
+	calls := 0
+	want, count := "not_eligible", 2
+	if reject {
+		want, count = "policy_skip", 0
+	}
+	obj := evaly.ObjectiveFuncs{
+		Descriptor: (evaly.AssertionObjective{ID: "checks", Revision: "1", Policy: "all"}).Identity(),
+		Select: func(c evaly.CaseIdentity) (evaly.Eligibility, error) {
+			if reject && c.ID == "a" {
+				return evaly.Eligibility{Reason: "policy_skip"}, nil
+			}
+			return evaly.Eligibility{Eligible: true}, nil
+		},
+		Evaluate: func(r evaly.TrialRecord) (evaly.Measurement, error) {
+			if r.CaseID == "a" {
+				calls++
+				return evaly.Measurement{Reason: "not_eligible"}, nil
+			}
+			return evaly.Measurement{Present: true, Value: 1}, nil
+		},
+	}
+	// Act.
+	result, compareErr := evaly.Compare(exp, exp, obj, measurementPolicy())
+	// Assert.
+	if compareErr != nil {
+		t.Fatal(compareErr)
+	}
+	if result.Verdict != evaly.GatePass || calls != count {
+		t.Fatal(result.Verdict, calls)
+	}
+	for _, a := range []evaly.Aggregate{result.BaselineAggregate, result.CandidateAggregate} {
+		if len(a.Excluded) != 1 || a.Excluded[0].CaseID != "a" || a.Excluded[0].Reason != want {
+			t.Fatal(a.Excluded)
+		}
+	}
+}
