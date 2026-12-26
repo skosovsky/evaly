@@ -136,7 +136,7 @@ to the supplied JSON protocol, not any vendor SDK. Optional packages live in the
 same module because they introduce no third-party dependencies; core never imports
 them. Consumers choose what to import.
 
-CI pins Go 1.27.2 and golangci-lint v2.14.0; module manifests require Go 1.27.1.
+CI pins Go 1.27.5 and golangci-lint v2.16.0; module manifests require Go 1.27.5.
 Make discovers all modules, excluding hidden directories and vendor, and uses
 `GOWORK=off`. Install Python 3.9+, govulncheck v1.11.0 and the pinned tools on PATH before running:
 

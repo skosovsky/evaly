@@ -72,8 +72,8 @@ There is no universal message or agent model. The core imports only Go's standar
 library. Optional `observation`, `optimizer` and `adapters/httpjson` packages use
 core ports and do not become core dependencies. No vendor SDK capability is claimed.
 
-Both modules require Go 1.27.1, matching the current stable toolchain.
-Development and CI use golangci-lint v2.14.0. There are no dependencies on neighboring modules.
+All three modules require Go 1.27.5.
+Development and CI use golangci-lint v2.16.0. Only recipes imports prompty and metry.
 
 ## Identity, codecs and datasets
 

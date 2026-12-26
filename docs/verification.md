@@ -25,10 +25,27 @@ executable or persisted workflows. Examples compile in unit tests and execute in
 the e2e profile. Paid providers and long performance/fuzz campaigns are separate.
 No credentials or live model calls are used by the mandatory profiles.
 
+## Toolchain and dependency matrix
+
+Run each row in a separate module with `GOWORK=off GOTOOLCHAIN=local`.
+Compare `go list -m all` with `go list -deps -test ./...` and their
+integration and e2e variants. A module in the selected graph can supply
+no compiled packages. Keep the development replacements separate from
+published archives and test the release candidate through its own proxy.
+
+| Module | Ordinary build and race | Additional profiles |
+|---|---|---|
+| `.` | Library, CLI and all seven examples under examples/ | integration workflow, e2e CLI, fuzz, benchmarks |
+| `contracttest` | Schema corpus, generator drift, field names, numeric boundaries, semantic checksums and invalid versions | integration artifacts and external consumers, e2e example execution |
+| `integrations/recipes` | Offline recipes and examples | integration SDK contracts and e2e delivery fixtures |
+
+Run vet, lint, coverage and govulncheck for all three. Record scanner and
+database versions. The live profile has no suite at this revision.
+
 ## Prerequisites and modules
 
-Use Go 1.27.2, golangci-lint 2.14.0, Bash, Git, Make, Python 3.9+, govulncheck v1.11.0 and a C compiler for race.
-Go manifests require 1.27.1. Make uses tools from PATH; CI pins their versions.
+Use Go 1.27.5, golangci-lint 2.16.0, Bash, Git, Make, Python 3.9+, govulncheck v1.11.0 and a C compiler for race.
+Go manifests require 1.27.5. Make uses tools from PATH; CI pins their versions.
 Module dependencies and the pinned source-matrix commits require network access
 unless already available through normal caches. Missing required tools, SDK APIs,
 resolution or network prerequisites fail; tests do not skip them. The library itself requires no Python, database or Docker runtime. Docker is only used to reproduce
@@ -43,7 +60,7 @@ current core. Future releases publish every discovered module; see
 
 ```sh
 make modules | while IFS= read -r module; do
-  (cd "$module" && go mod download all) || exit "$?"
+  (cd "$module" && go mod download) || exit "$?"
 done
 make lint
 make test

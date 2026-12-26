@@ -1,6 +1,6 @@
 # Runnable end-to-end quickstart
 
-Requires Go 1.27.1. From the repository root:
+Requires Go 1.27.5. From the repository root:
 
 ```sh
 env GOCACHE=/tmp/evaly-go-build go test . -run '^ExampleRun$' -v
