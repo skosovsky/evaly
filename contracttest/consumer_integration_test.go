@@ -117,6 +117,14 @@ func prepareConsumer(t *testing.T, mode string) (string, []string) {
 		"GONOSUMDB=",
 		"GOSUMDB=sum.golang.org",
 	}
+	if version := os.Getenv("EVALY_RELEASE_VERSION"); version != "" && os.Getenv("EVALY_CANDIDATE") == repoRoot(t) {
+		// This checkout already requires the unpublished release. Preserve its
+		// private proxy and exempt only the local module from the public sumdb.
+		env = append(env, "GOPROXY="+os.Getenv("GOPROXY"), "GONOSUMDB=github.com/skosovsky/evaly")
+		if mode == "published" {
+			checkResolvedModules(t, work, env, []string{"github.com/skosovsky/evaly"}, version)
+		}
+	}
 	if mode == "published" {
 		command(t, work, env, "go", "mod", "edit", "-dropreplace=github.com/skosovsky/evaly")
 	} else {

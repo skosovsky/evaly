@@ -12,12 +12,15 @@ func FuzzJSONCodecCanonicalRoundtrip(f *testing.F) {
 	f.Add([]byte(`9223372036854775807`))
 	f.Add([]byte(`{"duplicate":1,"duplicate":2}`))
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		// Arrange: only valid canonical JSON participates in the roundtrip.
+		// Arrange: classify the input before decoding.
 		expected, err := evaly.CanonicalJSON(raw)
-		if err != nil {
-			t.Skip()
-		}
 		codec := evaly.JSONCodec[any]{ID: "fuzz", Version: "1"}
+		if err != nil {
+			if _, decodeErr := codec.Decode(raw); decodeErr == nil {
+				t.Fatal("decoder accepted invalid JSON")
+			}
+			return
+		}
 		// Act
 		decoded, err := codec.Decode(expected)
 		if err != nil {

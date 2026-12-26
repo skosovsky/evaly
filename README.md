@@ -138,7 +138,7 @@ them. Consumers choose what to import.
 
 CI pins Go 1.27.2 and golangci-lint v2.14.0; module manifests require Go 1.27.1.
 Make discovers all modules, excluding hidden directories and vendor, and uses
-`GOWORK=off`. Install the pinned tools on PATH before running:
+`GOWORK=off`. Install Python 3.9+, govulncheck v1.11.0 and the pinned tools on PATH before running:
 
 ```sh
 make modules
@@ -150,10 +150,11 @@ make fix      # modifies Go source; use deliberately
 make bench
 make cover
 make fuzz     # separate 30-second campaign per target
+make vuln
 make test-live # opt-in; no live-provider test is currently implemented
 ```
 
-The full source gate is lint, fresh race unit tests, integration and e2e in that
+The CI sequence is lint, fresh race unit tests, integration and e2e in that
 order. See [verification](docs/verification.md) for profiles, SDK source pins,
 prerequisites and the platform evidence. Schema generation is a direct command:
 `go run ./internal/schemagen`; drift is checked by contract tests. Create local
@@ -174,11 +175,11 @@ reader is supplied. The format inventory is in [acceptance](docs/acceptance.md).
 [Live integration](docs/live-integration.md) is separately opt-in and has not been
 run without host credentials. Scripted checks do not establish LLM accuracy.
 
-Release targets run the selected committed source's full gate in an isolated checkout:
+First verify the clean source using the [full matrix](docs/release/runbook.md). Choose one release command. The script checks the prepared candidate in isolation before asking for confirmation.
 
 ```sh
-make release-patch
-make release-break # increment minor before v1; v2+ requires import-path migration
+make release-patch RELEASE_SOURCE="${source_sha:?}"
+make release RELEASE_SOURCE="${source_sha:?}" # increment minor before v1; v2+ requires import-path migration
 make release-inspect
 make release-resume
 make release-finish

@@ -25,10 +25,15 @@ func command(t *testing.T, dir string, env []string, argv ...string) string {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
 	defer cancel()
 	t.Logf("command: %s", strings.Join(argv, " "))
+	if argv[0] == "git" {
+		argv = append(
+			[]string{"git", "-c", "commit.gpgSign=false", "-c", "tag.gpgSign=false", "-c", "push.gpgSign=false"},
+			argv[1:]...)
+	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	isolateProcess(cmd)
 	cmd.Dir = dir
-	cmd.Env = append(append(os.Environ(), "GOWORK=off"), env...)
+	cmd.Env = append(append(os.Environ(), "GOWORK=off", "GIT_ALLOW_PROTOCOL=https:file"), env...)
 	cmd.WaitDelay = 5 * time.Second
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -55,4 +60,14 @@ func write(t *testing.T, path string, data []byte) {
 	if err := os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func fixtureCommand(t *testing.T, dir string, env []string, args ...string) (string, error) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), args[0], args[1:]...)
+	isolateProcess(cmd)
+	cmd.Dir = dir
+	cmd.Env = append(append(os.Environ(), env...), "GIT_ALLOW_PROTOCOL=https:file")
+	out, err := cmd.CombinedOutput()
+	return string(out), err
 }

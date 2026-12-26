@@ -17,7 +17,7 @@ func FuzzMemoryBudgetSettlement(f *testing.F) {
 		capacity, actual := math.Float64frombits(capacityBits), math.Float64frombits(actualBits)
 		if math.IsNaN(capacity) || math.IsInf(capacity, 0) || capacity < 0 ||
 			math.IsNaN(actual) || math.IsInf(actual, 0) || actual < 0 || actual > capacity {
-			t.Skip()
+			t.Skip("requires finite nonnegative usage within capacity")
 		}
 		ctx := t.Context()
 		b, err := evaly.NewMemoryBudget(capacity)

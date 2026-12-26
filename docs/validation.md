@@ -42,7 +42,7 @@ Earlier entries describe their historical source snapshots and validation target
   cancellation, budget accounting, partial results, evidence completeness,
   optimizer ranking and holdout boundaries. No public ports or schema revisions
   changed. Example quality failures remain expected demonstration results.
-- `make -n release-patch`, `make -n release-break` and `make -n release` verified
+- `make -n release-patch`, `make -n release` verified
   the patch/break arguments and root-only release module list `"."`.
   The supplied, unmodified release script was exercised for patch and break in
   a disposable checkout with a local bare Git remote. It created root tags

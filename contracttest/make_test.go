@@ -13,7 +13,7 @@ import (
 func makeFixture(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	for _, path := range []string{"Makefile"} {
+	for _, path := range []string{"Makefile", "scripts/profile.py", "scripts/discovery.go"} {
 		write(t, filepath.Join(root, path), read(t, filepath.Join(repoRoot(t), path)))
 	}
 	write(t, filepath.Join(root, "go.mod"), []byte("module example.invalid/root\n"))
@@ -31,25 +31,6 @@ func TestMakeDiscoversModules(t *testing.T) {
 	// Assert.
 	if actual != ".\nadapters/new\nexamples/new" {
 		t.Fatalf("discovered modules: %q", actual)
-	}
-}
-
-func TestModulePathsMatchDirectories(t *testing.T) {
-	// Arrange: use the actual automatic inventory, including optional modules.
-	root := repoRoot(t)
-	modulePath := command(t, root, nil, "go", "list", "-m", "-f", "{{.Path}}")
-	modules := strings.FieldsSeq(command(t, root, nil, "make", "--no-print-directory", "-s", "modules"))
-	for dir := range modules {
-		// Act.
-		actual := command(t, filepath.Join(root, dir), nil, "go", "list", "-m", "-f", "{{.Path}}")
-		// Assert: the release's directory-prefixed tags match each Go module path.
-		want := modulePath
-		if dir != "." {
-			want += "/" + dir
-		}
-		if actual != want {
-			t.Fatalf("%s module path = %s, want %s", dir, actual, want)
-		}
 	}
 }
 
@@ -98,9 +79,14 @@ func TestFuzzSelectsIndividualGoTargets(t *testing.T) {
 	write(t, tool, []byte(`#!/bin/sh
 case "$1" in
 list) echo example.invalid/fuzz ;;
+run) printf '%s\n' '["example.invalid/fuzz","FuzzOne","f_test.go"]' '["example.invalid/fuzz","FuzzТекст","f_test.go"]' ;;
 test) case " $* " in
 *' -list='*) printf 'FuzzOne\nFuzzТекст\nok example.invalid/fuzz\n' ;;
-*) printf '%s\n' "$*" >> "$CALLS" ;;
+*' -run=^Fuzz '*) printf '%s\n' '{"Action":"pass","Package":"example.invalid/fuzz","Test":"FuzzOne"}' '{"Action":"pass","Package":"example.invalid/fuzz","Test":"FuzzТекст"}' ;;
+*) printf '%s\n' "$*" >> "$CALLS"
+   for arg in "$@"; do
+       case "$arg" in -fuzz=*) name=${arg#-fuzz=^}; printf '{"Action":"pass","Package":"example.invalid/fuzz","Test":"%s"}\n' "${name%$}";; esac
+   done ;;
 esac ;;
 esac
 `))
@@ -132,8 +118,10 @@ func TestFuzzStopsAfterCampaignFailure(t *testing.T) {
 	cmd.Env = append(makeToolPath(t, root, `#!/bin/sh
 case "$1" in
 list) echo example.invalid/fuzz ;;
+run) printf '%s\n' '["example.invalid/fuzz","FuzzOne","f_test.go"]' '["example.invalid/fuzz","FuzzTwo","f_test.go"]' ;;
 test) case " $* " in
 *' -list='*) printf 'FuzzOne\nFuzzTwo\n' ;;
+*' -run=^Fuzz '*) printf '%s\n' '{"Action":"pass","Package":"example.invalid/fuzz","Test":"FuzzOne"}' '{"Action":"pass","Package":"example.invalid/fuzz","Test":"FuzzTwo"}' ;;
 *) printf '%s\n' "$*" >> "$CALLS"; exit 7 ;;
 esac ;;
 esac
@@ -221,4 +209,201 @@ func makeToolPath(t *testing.T, root, script string) []string {
 		}
 	}
 	return append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func TestMakeRejectsMissedProfile(t *testing.T) {
+	// Arrange.
+	root := makeFixture(t)
+	write(t, filepath.Join(root, "lost_test.go"), []byte(`//go:build integration
+
+package fixture
+import "testing"
+func TestLost(t *testing.T) {}
+`))
+	// Act.
+	out, err := fixtureCommand(t, root, nil, "make", "test-integration")
+	// Assert.
+	if err == nil || !strings.Contains(out, "TestLost") || !strings.Contains(out, "outside filter") {
+		t.Fatalf("missed discovery: %v %s", err, out)
+	}
+}
+
+func TestMakeVulnerableFixture(t *testing.T) {
+	// Arrange. Synthetic standard library entry in a file-only database.
+	root := makeFixture(t)
+	write(t, filepath.Join(root, "main.go"), []byte(`package main
+import "strings"
+func main(){println(strings.TrimSpace("fixture"))}
+`))
+	db := filepath.Join(repoRoot(t), "contracttest/testdata/scan/db")
+	// Act.
+	out, err := fixtureCommand(t, root, []string{"GOPROXY=off", "VULN_DB=file://" + db}, "make", "vuln")
+	// Assert.
+	if err == nil || !strings.Contains(out, "GO-2099-0001") || !strings.Contains(out, "Error 3") {
+		t.Fatalf("vulnerability: %v %s", err, out)
+	}
+}
+
+func TestMakeRejectsUnreachableFiles(t *testing.T) {
+	for _, tc := range []struct{ tag, target, code, reason string }{
+		{"integration && e2e", "test", "func TestBoth(t *testing.T) {}", "outside all profiles"},
+		{"!race && !fuzz", "fuzz", "func FuzzMissing(f *testing.F) {}", "outside campaigns"},
+		{"race", "test", "func BenchmarkRaceOnly(b *testing.B) {}", "outside campaigns"},
+		{"integration", "test-integration", "func BenchmarkTagged(b *testing.B) {}", "outside filter"},
+	} {
+		t.Run(tc.tag, func(t *testing.T) {
+			// Arrange.
+			root := makeFixture(t)
+			write(
+				t,
+				filepath.Join(root, "lost_test.go"),
+				[]byte("//go:build "+tc.tag+"\n\npackage fixture\nimport \"testing\"\n"+tc.code+"\n"),
+			)
+			// Act.
+			out, err := fixtureCommand(t, root, nil, "make", tc.target)
+			// Assert.
+			if err == nil || !strings.Contains(out, tc.reason) {
+				t.Fatalf("lost group: %v %s", err, out)
+			}
+		})
+	}
+}
+
+func TestMakeSameNameDifferentImplementation(t *testing.T) {
+	// Arrange. The ordinary implementation must not hide the integration test.
+	root := makeFixture(t)
+	write(t, filepath.Join(root, "ordinary_test.go"), []byte(`//go:build !integration
+
+package fixture
+import "testing"
+func TestMode(t *testing.T) {}
+`))
+	write(t, filepath.Join(root, "alternate_test.go"), []byte(`//go:build integration
+
+package fixture
+import "testing"
+func TestMode(t *testing.T){t.Fatal("unselected implementation")}
+`))
+	// Act.
+	out, err := fixtureCommand(t, root, nil, "make", "test-integration")
+	// Assert.
+	if err == nil || !strings.Contains(out, "outside filter") || !strings.Contains(out, "alternate_test.go") {
+		t.Fatalf("lost tagged implementation: %v %s", err, out)
+	}
+}
+
+func TestMakeDetectsHiddenSuite(t *testing.T) {
+	// Arrange. TestMain prevents discovery and execution.
+	root := makeFixture(t)
+	write(t, filepath.Join(root, "hidden_test.go"), []byte(`//go:build integration
+
+package fixture
+import "testing"
+func TestMain(m *testing.M) {}
+func TestIntegrationLost(t *testing.T){ t.Fatal("missing") }
+type NoOutput struct{}
+func ExampleNoOutput() {}
+`))
+	// Act.
+	out, err := fixtureCommand(t, root, nil, "make", "test-integration")
+	// Assert.
+	if err == nil || !strings.Contains(out, "TestIntegrationLost") || strings.Contains(out, "ExampleNoOutput") ||
+		strings.Contains(out, "TestMain") {
+		t.Fatalf("lost suite: %v %s", err, out)
+	}
+}
+
+func TestMakeRejectsMaskedFailure(t *testing.T) {
+	// Arrange. A broken TestMain discards the status returned by m.Run.
+	root := makeFixture(t)
+	write(t, filepath.Join(root, "masked_test.go"), []byte(`package fixture
+import ("os"; "testing")
+func TestMain(m *testing.M){ m.Run(); os.Exit(0) }
+func TestLost(t *testing.T){ t.Fatal("masked") }
+`))
+	// Act.
+	out, err := fixtureCommand(t, root, nil, "make", "test")
+	// Assert.
+	if err == nil || !strings.Contains(out, "failed JSON events") || !strings.Contains(out, "TestLost") {
+		t.Fatalf("masked failure: %v %s", err, out)
+	}
+}
+
+func TestModulePathsMatchDirectories(t *testing.T) {
+	// Arrange: use the actual automatic inventory, including optional modules.
+	root := repoRoot(t)
+	modulePath := command(t, root, nil, "go", "list", "-m", "-f", "{{.Path}}")
+	modules := strings.FieldsSeq(command(t, root, nil, "make", "--no-print-directory", "-s", "modules"))
+	for dir := range modules {
+		// Act.
+		actual := command(t, filepath.Join(root, dir), nil, "go", "list", "-m", "-f", "{{.Path}}")
+		// Assert: the release's directory-prefixed tags match each Go module path.
+		want := modulePath
+		if dir != "." {
+			want += "/" + dir
+		}
+		if actual != want {
+			t.Fatalf("%s module path = %s, want %s", dir, actual, want)
+		}
+	}
+}
+
+func TestMakeReportsSkippedBenchmark(t *testing.T) {
+	// Arrange.
+	root := makeFixture(t)
+	write(t, filepath.Join(root, "skipped_test.go"), []byte(`package fixture
+import "testing"
+func BenchmarkMissing(b *testing.B) { b.Skip("fixture unavailable") }
+`))
+
+	// Act.
+	out, err := fixtureCommand(t, root, nil, "make", "bench")
+
+	// Assert.
+	if err == nil || !strings.Contains(out, "required tests skipped") ||
+		!strings.Contains(out, "fixture unavailable") || !strings.Contains(out, "completed 0 skipped 1") {
+		t.Fatalf("skipped benchmark: %v %s", err, out)
+	}
+}
+
+func TestMakeRejectsUnavailableFuzzSeed(t *testing.T) {
+	// Arrange.
+	root := makeFixture(t)
+	write(t, filepath.Join(root, "seed_test.go"), []byte(`package fixture
+import "testing"
+func FuzzUnverified(f *testing.F) {
+    f.Add(1)
+    f.Fuzz(func(t *testing.T, i int){ t.Skip("fixture unavailable") })
+}
+`))
+
+	for _, target := range []string{"test", "fuzz"} {
+		// Act.
+		out, err := fixtureCommand(t, root, nil, "make", target)
+		// Assert.
+		if err == nil || !strings.Contains(out, "required tests skipped") ||
+			!strings.Contains(out, "fixture unavailable") ||
+			strings.Contains(out, "-fuzztime=") {
+			t.Fatalf("unavailable seed in %s: %v %s", target, err, out)
+		}
+	}
+}
+
+func TestMakeRequiresBuildTagForProvider(t *testing.T) {
+	// Arrange.
+	root := makeFixture(t)
+	write(t, filepath.Join(root, "provider_test.go"), []byte(`package fixture
+import "testing"
+func TestLiveProvider(t *testing.T) { t.Fatal("dispatched untagged provider") }
+`))
+
+	for _, target := range []string{"test", "cover", "test-live"} {
+		// Act.
+		out, err := fixtureCommand(t, root, nil, "make", target)
+		// Assert.
+		if err == nil || !strings.Contains(out, "missing build tag") ||
+			strings.Contains(out, "dispatched untagged provider") {
+			t.Fatalf("%s: %v %s", target, err, out)
+		}
+	}
 }

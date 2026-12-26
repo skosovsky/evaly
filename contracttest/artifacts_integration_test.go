@@ -163,19 +163,20 @@ func TestIntegrationReleaseArtifacts(t *testing.T) {
 func sourceCandidate(t *testing.T, root, version string) string {
 	t.Helper()
 	target := filepath.Join(t.TempDir(), "source")
-	for name := range strings.SplitSeq(command(t, root, nil, "git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"), "\x00") {
-		if name == "" {
+	// Export the index into an empty directory. Local files and unstaged
+	// edits must never become part of a module archive.
+	entries := command(t, root, nil, "git", "ls-files", "--stage", "-z")
+	for entry := range strings.SplitSeq(entries, "\x00") {
+		if entry == "" {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(root, name))
-		if os.IsNotExist(err) {
-			continue
+		meta, _, ok := strings.Cut(entry, "\t")
+		fields := strings.Fields(meta)
+		if !ok || len(fields) != 3 || fields[2] != "0" || (fields[0] != "100644" && fields[0] != "100755") {
+			t.Fatal("artifact requires regular files in a resolved index")
 		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		write(t, filepath.Join(target, name), data)
 	}
+	command(t, root, nil, "git", "checkout-index", "--all", "--prefix="+filepath.ToSlash(target)+"/")
 	for dir := range strings.FieldsSeq(command(t, target, nil, "make", "--no-print-directory", "-s", "modules")) {
 		rewriteCandidateManifest(t, filepath.Join(target, dir), version)
 	}
@@ -210,4 +211,27 @@ func rewriteCandidateManifest(t *testing.T, base, version string) {
 		t.Fatal(err)
 	}
 	write(t, path, data)
+}
+
+func TestIntegrationArtifactUsesIndexedSources(t *testing.T) {
+	// Arrange.
+	root := t.TempDir()
+	command(t, root, nil, "git", "init", "--quiet")
+	write(t, filepath.Join(root, "go.mod"), []byte("module example.invalid/fixture\n"))
+	write(t, filepath.Join(root, "Makefile"), []byte("modules:\n\t@echo .\n"))
+	write(t, filepath.Join(root, "record.txt"), []byte("indexed"))
+	command(t, root, nil, "git", "add", ".")
+	write(t, filepath.Join(root, "private.txt"), []byte("untracked marker"))
+	write(t, filepath.Join(root, "record.txt"), []byte("local marker"))
+
+	// Act.
+	source := sourceCandidate(t, root, "v0.5.0")
+
+	// Assert.
+	if _, err := os.Lstat(filepath.Join(source, "private.txt")); !os.IsNotExist(err) {
+		t.Fatal("copied untracked file")
+	}
+	if string(read(t, filepath.Join(source, "record.txt"))) != "indexed" {
+		t.Fatal("copied worktree-only change")
+	}
 }
