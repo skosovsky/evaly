@@ -36,7 +36,8 @@ their source (D44).
 D41: Parent is renamed ParentRevision on Proposal, CandidateRecord and
 CandidateLineage. Candidate schema is v2, search is v7; candidate hashes change.
 Reseal supported source descriptions deliberately; no implicit legacy reader or
-field alias. Older search versions are ErrUnsupported. Update schema selectors and
+field alias. RestoreResult returns ErrUnsupported for an older typed search version.
+DecodeWire can reject missing fields in nested comparisons first with ErrInvalid. Update schema selectors and
 callers using Parent. Descriptions remain BYOT codec-owned.
 
 D42: empty Candidates always means normal exhaustion regardless of Exhausted;

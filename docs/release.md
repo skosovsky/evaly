@@ -2,6 +2,10 @@
 
 Follow the [release runbook](release/runbook.md) for source verification, candidate checks, confirmation and recovery.
 
+For v0.4.3 → v0.5.0, check the [migration notice](releases/v0.5.0/NOTICE.md)
+and [supported formats](migration.md) against the staged archives before confirmation.
+Availability requires matching remote refs for all three modules.
+
 ## Evaly module publication
 
 Through v0.4.0 only the root module was published. The first nested tags

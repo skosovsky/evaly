@@ -4,6 +4,11 @@ Independent evaluation for typed Go targets. Cases, outputs, references and fixt
 handles are your types; evaly owns immutable snapshots, lifecycle and measurement.
 Core has no third-party dependencies, network calls, API keys or harness requirement.
 
+Moving from v0.4.3 to v0.5.0? Follow the [upgrade guide](docs/releases/v0.5.0/NOTICE.md)
+before reading historical comparisons, resuming exports or updating recipes.
+The checkout uses local module replacements. Install v0.5.0 only when
+all three [release tags](docs/release.md) are available.
+
 Start with [ExampleRun](quickstart_test.go). It uses Go 1.27.5, local data
 and no services. For a new module, copy the entire [quickstart_test.go](quickstart_test.go)
 file into an empty directory. Run these commands there to test against the

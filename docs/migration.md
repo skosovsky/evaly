@@ -1,6 +1,7 @@
 # Current API and artifact migration
 
-This guide covers the v0.5.0 artifact formats.
+This guide covers the v0.5.0 artifact formats. See the [upgrade guide](releases/v0.5.0/NOTICE.md)
+for installation, code changes and reconciliation of pending operations.
 The current contracts and schemas define supported formats. Historical reports
 describe the commits they checked; they are not alternate current contracts.
 There are no deprecated aliases, legacy readers or automatic artifact migration.
@@ -18,6 +19,31 @@ Do not change a stored version number and recompute its checksum to simulate
 migration. Rebuild/reseal using authoritative source inputs and the current
 contract, or keep the original artifact with the original reader outside evaly.
 An integrity checksum does not establish producer truth or dataset independence.
+
+## Preflight experiment v3 before upgrading from v0.4.3
+
+The experiment schema stays at v3. The new reader checks the execution
+history more strictly. A valid checksum and successful DecodeWire do not
+guarantee that RestoreExperiment or LoadExperiment will accept the record.
+For example, cancelling from Project in v0.4.3 can leave a sealed experiment
+with a completed trial and both UsageError and GradingStopReason set to
+`grading_cancelled`. The original reader accepts it. The v0.5.0 reader
+returns ErrInvalid because that stop requires a cancelled trial.
+
+Another v0.4.3 record that fails with ErrInvalid has StopOnInfrastructure
+enabled, a failed target reconciliation (`reconciliation_failure`) and a
+subsequent grade. The new stop rule forbids dispatching that grader.
+These are examples. A successful check of one record cannot validate others.
+
+On a verified copy, load **every** original experiment by ID with both
+readers and compare revisions before rebuilding anything. Check trial
+seeds, transitions, grader order, skipped reasons, billing and the stop
+schedule. On any failure, stop the batch and keep the rejected IDs and
+all dependent comparisons, searches and reassessments with the old reader.
+Do not infer cancellation, edit a status, reseal the record, silently shrink
+coverage or replay an external operation. Reconcile actual dispatches and
+receipts with the host. Only the owner can authorize a separate new cohort
+and inventory. Never switch the failed batch.
 
 ## Rebuild comparison archives once, offline
 
@@ -53,6 +79,12 @@ Keep search v6 with its original reader. A changed decision may change all
 later proposals. Never import its winner or branch history into search v7.
 Run the separate synthetic optimizer example for a fresh history. Any search
 that uses external services needs separate authorization and budget.
+
+## Migration notes for earlier starting versions
+
+The notes below also cover changes already present in v0.4.3, such as
+QualityThreshold, HTTP v3 and ParentRevision. Use the [version-specific
+notice](releases/v0.5.0/NOTICE.md) for the delta from v0.4.3.
 
 ## Numeric values and codecs
 
@@ -142,7 +174,7 @@ atomic publication and recovery.
 
 ## Optional streaming composition
 
-Core public API and persisted formats are unchanged. Consumers returning lazy
+The streaming adapter requires no SDK in core. Consumers returning lazy
 handles must now finish/close streams within the target callback, retain billed
 usage on error and mark partial capture incomplete. Use an explicit identified
 conversion for reservation, target and judge receipts; unknown remains unknown,

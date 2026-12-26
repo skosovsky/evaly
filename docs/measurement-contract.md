@@ -5,7 +5,7 @@ Comparison v4 uses an explicit Objective port. Its frozen identity declares metr
 ## Execution, measurement and matched cases
 
 1. Each side plans cases × repeats slots. Attempts include every trial record,
-   including setup retries and placeholders for unstarted slots. Started counts attempts
+   including setup retries and placeholders for attempts stopped before preparation. Started counts attempts
    that entered preparation. Dispatched counts target calls. Grade counts describe individual dispatched results
    by status and separately count skipped graders. A completed target can
    have a grader error. Cleanup failures count attempts.
@@ -52,7 +52,10 @@ Compare checks the same objective identity before and after measuring each
 repeat. A temporary change invalidates the comparison even if the objective
 returns to its original identity before Compare finishes.
 
-An infrastructure_stop slot requires StopOnInfrastructure and never entered preparation. A budget_exhausted
+An attempt with status infrastructure_stop requires StopOnInfrastructure
+and never entered preparation. An earlier attempt in the same case/repeat
+slot may already have failed setup and completed cleanup. Count both records
+as attempts and only the first as started in that example. A budget_exhausted
 attempt reached preparation but could not authorize the target. A cancelled
 attempt may have been interrupted at either stage or after dispatch.
 
