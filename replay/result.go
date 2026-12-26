@@ -231,7 +231,7 @@ func (l Loader[I, O, R]) Restore(
 	if err != nil {
 		return Report{}, err
 	}
-	if slices.Equal(r.Planned, manifests[0].Graders) {
+	if originalPlan(r.Planned, manifests) {
 		return Report{}, evaly.ErrConflict
 	}
 	assessments, err := restoreRows(ctx, s, r, out)

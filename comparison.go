@@ -178,6 +178,12 @@ func aggregate(
 // CompatibleWith reports whether two already validated manifests permit
 // measurement under the same plan. It does not validate experiment records.
 func (a ExperimentManifest) CompatibleWith(b ExperimentManifest) bool {
+	x, _ := canonical(a.Graders)
+	y, _ := canonical(b.Graders)
+	return string(x) == string(y) && a.compatibleExecution(b)
+}
+
+func (a ExperimentManifest) compatibleExecution(b ExperimentManifest) bool {
 	if a.State != sealedState || b.State != sealedState || a.Mode != controlledMode || b.Mode != controlledMode ||
 		a.Dataset != b.Dataset ||
 		a.Selection != b.Selection ||
@@ -199,11 +205,6 @@ func (a ExperimentManifest) CompatibleWith(b ExperimentManifest) bool {
 	}
 	x, _ := canonical(a.Cases)
 	y, _ := canonical(b.Cases)
-	if string(x) != string(y) {
-		return false
-	}
-	x, _ = canonical(a.Graders)
-	y, _ = canonical(b.Graders)
 	if string(x) != string(y) {
 		return false
 	}
@@ -255,19 +256,24 @@ func Compare(baseline, candidate Experiment, objective Objective, p GatePolicy) 
 	if !b.Manifest.CompatibleWith(cv.Manifest) {
 		return invalidComparison(c, "incompatible_manifests")
 	}
-	eligible, reason := comparisonEligibility(&c, b.Manifest, objective, id)
+	return measureComparison(c, b, cv, objective, objective)
+}
+
+func measureComparison(c Comparison, b, cv ExperimentRecord, left, right Objective) (Comparison, error) {
+	id, p := c.Objective, c.Policy
+	eligible, reason := comparisonEligibility(&c, b.Manifest, left, id)
 	if reason != "" {
 		return invalidComparison(c, reason)
 	}
-	ba, bvalues, e := aggregate(b, objective, id, eligible, c.BaselineAggregate)
+	ba, bvalues, e := aggregate(b, left, id, eligible, c.BaselineAggregate)
 	if e != nil {
 		return invalidMeasurementComparison(c, "baseline", e)
 	}
-	ca, cvalues, e := aggregate(cv, objective, id, eligible, c.CandidateAggregate)
+	ca, cvalues, e := aggregate(cv, right, id, eligible, c.CandidateAggregate)
 	if e != nil {
 		return invalidMeasurementComparison(c, "candidate", e)
 	}
-	if objective.Identity() != id {
+	if left.Identity() != id {
 		return invalidComparison(c, "objective_identity_changed")
 	}
 	c.BaselineAggregate = ba

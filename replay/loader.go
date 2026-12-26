@@ -168,7 +168,7 @@ func (l Loader[I, O, R]) Prepare(
 	if err != nil {
 		return Batch[I, O, R]{}, err
 	}
-	if l.Output.Identity() != manifests[0].OutputCodec || slices.Equal(plan, manifests[0].Graders) {
+	if l.Output.Identity() != manifests[0].OutputCodec || originalPlan(plan, manifests) {
 		return Batch[I, O, R]{}, evaly.ErrConflict
 	}
 	for i, side := range []Side{s.Baseline, s.Candidate} {
@@ -230,4 +230,8 @@ func absent(err error) bool {
 		err = next
 	}
 	return false
+}
+
+func originalPlan(plan []evaly.GraderRevision, manifests [2]evaly.ExperimentManifest) bool {
+	return slices.Equal(plan, manifests[0].Graders) || slices.Equal(plan, manifests[1].Graders)
 }

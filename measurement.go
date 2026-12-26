@@ -125,7 +125,10 @@ func (o AssertionObjective) Eligible(CaseIdentity) (Eligibility, error) {
 	return Eligibility{Eligible: true, Reason: ""}, nil
 }
 func (o AssertionObjective) Measure(t TrialRecord) (Measurement, error) {
-	pass, scored := AssertionOutcome(t.Grades, o.Policy)
+	return o.measureGrades(t.Grades)
+}
+func (o AssertionObjective) measureGrades(grades []Grade) (Measurement, error) {
+	pass, scored := AssertionOutcome(grades, o.Policy)
 	if !scored {
 		return Measurement{Reason: "assertions_unavailable", Present: false, Value: 0}, nil
 	}
@@ -145,7 +148,9 @@ type NumericObjective struct {
 }
 
 func isNumericObjective(o Objective) bool {
-	switch o.(type) {
+	switch v := o.(type) {
+	case retainedObjective:
+		return isNumericObjective(v.Objective)
 	case NumericObjective, *NumericObjective:
 		return true
 	default:
@@ -174,10 +179,13 @@ func (o NumericObjective) Eligible(CaseIdentity) (Eligibility, error) {
 	return Eligibility{Eligible: true, Reason: ""}, nil
 }
 func (o NumericObjective) Measure(t TrialRecord) (Measurement, error) {
+	return o.measureGrades(t.Grades)
+}
+func (o NumericObjective) measureGrades(grades []Grade) (Measurement, error) {
 	if err := o.Validate(); err != nil {
 		return Measurement{}, err
 	}
-	for _, g := range t.Grades {
+	for _, g := range grades {
 		if g.Revision.ID != o.Descriptor.SourceGrader {
 			continue
 		}

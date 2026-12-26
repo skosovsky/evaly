@@ -85,3 +85,61 @@ and no sealed quality verdict. ValidateExperiments checks the same constraint.
 Always check the error from Compare. Report can render the execution
 diagnostics returned with a conflict. It marks the verdict, measurements
 and any missing objective metadata unavailable until a result is sealed.
+
+## Comparing retained assessments
+
+Use replay.Loader.Compare with the two trusted catalog pins (source and
+result), their host indexes and a ComparisonPolicy. A single result index
+covers both sides in order. The loader reopens both experiments and every
+referenced assessment, verifies their identities and plan, and only then
+measures. A missing referenced assessment is an integrity error. To record
+unavailability, create a new result index with an explicit skip. No grader,
+target, original application or projection read participates in comparison.
+
+The separate reassessment report is an in-memory result. Keep its name and
+revision separate from the original verdict. It identifies both experiment
+revisions, both pins, each trial and assessment revision or omission, the
+common new grader configuration, objective, thresholds and bootstrap seed.
+It describes original execution separately from regraded quality. It is
+outside the comparison v4 wire format. Recompute it from the pinned inputs.
+
+A paired source must pass the original compatibility and joint execution
+checks. For two independent sealed controlled runs, require distinct run
+IDs, empty pair IDs and absent schedules. Compare every other compatibility
+field except original grader revisions, including the dataset and ordered
+case identities, selection, isolation and lifecycle, plan, capture settings,
+output codec and projection. Match case identity and repeat without claiming
+a shared schedule. Never combine independent and paired runs. RunPaired
+still rejects unequal grader plans, and ordinary Compare remains strict.
+
+The result must supply one common new plan. Only complete assessments
+covering that plan may supply a measurement. Reject a mixed rubric.
+Use original execution eligibility and final attempts, with no fallback
+to older grades or attempts. Target failure, accounting error, incomplete
+grading and missing new results remain unavailable. Reuse the built-in
+numeric and assertion policies, including late scale checks after a gap,
+matched case aggregation, seeded uncertainty and thresholds. Pairwise
+preference checks are separate paid decisions and do not change the gate.
+
+### Cost and order control
+
+Run `go test -v ./examples/reassessment` or copy its two Go test files
+into a consumer module. The example uses six synthetic monthly reports.
+A replacement model scores the saved variance explanations against a
+0.9 tone threshold. Without a retained period match and report revision
+the judge abstains. There is no refresh of financial data. Keep
+`variance-reassessment` beside the original comparison. The explicit skip
+is `forbidden` for a denied view. An abstaining numeric grader yields
+`metric_grader_unavailable`. Inspect its retained reasons for the cause.
+
+Twelve independent scores at one synthetic unit each cost 12 units.
+CheckPair on the same six pairs adds twelve decisions and twelve units.
+A judge always choosing A disagrees on all six after order normalization.
+These decisions diagnose position bias. They supply no independent scores.
+For two alternatives we reject an Elo leaderboard. Even a single balanced
+round costs 2 × 6 decisions, plus a rating initialization, update factor
+and ordering policy. For k alternatives one balanced round would cost
+6 × k × (k − 1) decisions at this tariff. Revisit a tournament only for
+a measured multi-option selection problem with order controls and an
+agreed budget. Check the replacement judge against reviewed labels before
+adoption. The simulated threshold reversal provides no agreement evidence.

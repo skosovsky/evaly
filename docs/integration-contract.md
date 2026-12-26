@@ -134,12 +134,12 @@ and checks the observed value again.
    Require identical bindings on retries. Never reconstruct provenance from
    equal answers. This example permits the original case and projected evidence
    unchanged. Withhold the view when this is inappropriate.
-2. After RunPaired seal the two ordered lists with replay.Seal and commit
+2. After RunPaired or two compatible independent Run calls, seal the two ordered lists with replay.Seal and commit
    the resulting source to the tenant ledger. SaveExperiment stores each
    original. Keep the source pin independently under the authenticated tenant.
    Switch from a per-trial LoadExperiment loop to one Loader.Prepare for both
    sides. Supply the trusted pin, typed codecs, a stable read policy, scoped
-   artifacts and one new grader plan. Each experiment is loaded once and
+   artifacts and one new grader plan distinct from both original plans. Each experiment is loaded once and
    indexed by trial ID. Missing bindings (including historic unlinked views),
    denied access and deleted views have distinct skips. Any other read error,
    duplicate or identity conflict aborts before scoring. The loader verifies
