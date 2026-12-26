@@ -122,10 +122,26 @@ See [measurement](docs/measurement-contract.md), [paired execution](docs/paired-
 and [calibration](docs/calibration-contract.md). Case IDs do not prove independence;
 the host owns content, group and time splits.
 
-`StopOnInfrastructure` stops future target dispatch on setup, cleanup, grading,
-budget or usage-accounting failure; assertion failure alone does not stop a run.
-Already active callbacks receive cooperative cancellation, and undispatched trials
-retain an explicit infrastructure-stop record. Cleanup failure prevents setup retry.
+Enable `StopOnInfrastructure` to close target and grader admission across the
+run on a final infrastructure failure. Cancellation precedes further settlement
+and cleanup. Active calls must cooperate. Failed assertions and a TargetError
+alone leave the run open. Only preparation can retry after successful cleanup.
+
+```go
+cfg.Plan.StopOnInfrastructure = true
+exp, err := evaly.Run(ctx, cfg)
+if err != nil {
+    return err
+}
+for _, trial := range exp.Record().Trials {
+    if trial.Status == evaly.InfrastructureStop {
+        log.Printf("skipped %s (%s)", trial.ID, trial.Reason)
+    }
+}
+```
+
+Account for dispatched attempts separately. Recover uncertain claims by ID
+using the [budget protocol](docs/budget.md).
 
 Capture defaults to dropping payloads and references. Explicit field allowlists
 require host classification, including any nested data. Grade projections must

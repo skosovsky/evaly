@@ -37,3 +37,10 @@ does not cancel its partner. Retry, evidence and cleanup semantics otherwise use
 the execution revision-2 contract. A schedule is provenance of dispatch policy,
 not evidence that cases are statistically independent; the host owns content,
 group and time splits and must account for correlated cases.
+
+Both sides and all workers share the same admission decision described in the
+[execution contract](execution-contract.md). The first cancellation determines
+the reason for unstarted slots. A final infrastructure failure with the flag on
+closes admission before subsequent reconciliation or cleanup, even while the
+other side is waiting to run. Each side still settles its own dispatched work
+and cleans up prepared fixtures with independent time limits.

@@ -424,6 +424,10 @@ func assessOne[I, O, R any](ctx context.Context, g Grader[I, O, R], factory func
 	if e == nil {
 		e = ctx.Err()
 	}
+	return normalizeGrade(result, rev, dispatched, e)
+}
+
+func normalizeGrade(result Grade, rev GraderRevision, dispatched bool, e error) Grade {
 	result.Revision = rev
 	result.Dispatched = dispatched
 	if e == nil {

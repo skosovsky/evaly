@@ -100,35 +100,25 @@ func pairedConfigurationCompatible(a, b ExperimentManifest) bool {
 	return true
 }
 
-func executeSlot[I, O, R, E any](ctx context.Context, c RunConfig[I, O, R, E], caseIndex, repeat int) []TrialRecord {
-	var zeroI I
+func executeSlot[I, O, R, E any](run *runControl, c RunConfig[I, O, R, E], caseIndex, repeat int) []TrialRecord {
 	var results []TrialRecord
 	for attempt := range c.Plan.MaxAttempts {
+		if run.ctx.Err() != nil {
+			status, reason := run.stopped()
+			return append(results, queuedTrial(c, caseIndex, repeat, attempt, status, reason))
+		}
 		cs, err := c.Dataset.CaseAt(caseIndex)
 		if err != nil {
-			original := c.Dataset.record.Cases[caseIndex]
-			results = append(
-				results,
-				codecFailure(
-					c,
-					Case[I, R]{
-						ID:               original.ID,
-						Revision:         original.Revision,
-						Input:            zeroI,
-						Reference:        nil,
-						Metadata:         nil,
-						RequiredEvidence: nil,
-						Generation:       nil,
-					},
-					repeat,
-					attempt,
-				),
-			)
-			break
+			if run.ctx.Err() != nil {
+				status, reason := run.stopped()
+				return append(results, queuedTrial(c, caseIndex, repeat, attempt, status, reason))
+			}
+			run.fail()
+			return append(results, queuedTrial(c, caseIndex, repeat, attempt, SetupError, "codec_failure"))
 		}
-		r := runTrial(ctx, c, cs, caseIndex, repeat, attempt)
+		r := runTrial(run, c, cs, caseIndex, repeat, attempt)
 		results = append(results, r)
-		if r.Status != SetupError || r.Cleanup.State == failedState || ctx.Err() != nil {
+		if r.Status != SetupError || r.Cleanup.State != completedState || run.ctx.Err() != nil {
 			break
 		}
 	}
@@ -176,15 +166,15 @@ func RunPaired[I, O, R, E any](
 	bm.PairSchedule, cm.PairSchedule = &schedule, &schedule
 	count := len(schedule.Slots)
 	br, cr := make([][]TrialRecord, count), make([][]TrialRecord, count)
-	runctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
+	run := newRunControl(ctx, baseline.Plan)
+	defer run.cancel(nil)
 	jobs := make(chan int)
 	workers := min(schedule.Concurrency, count)
 	var wg sync.WaitGroup
 	for range workers {
 		wg.Go(func() {
 			for ordinal := range jobs {
-				executePairSlot(runctx, ordinal, schedule, baseline, candidate, br, cr, cancel)
+				executePairSlot(run, ordinal, schedule, baseline, candidate, br, cr)
 			}
 		})
 	}
@@ -202,12 +192,11 @@ func RunPaired[I, O, R, E any](
 }
 
 func executePairSlot[I, O, R, E any](
-	runctx context.Context,
+	run *runControl,
 	ordinal int,
 	schedule PairSchedule,
 	baseline, candidate RunConfig[I, O, R, E],
 	br, cr [][]TrialRecord,
-	cancel context.CancelCauseFunc,
 ) {
 	slot := schedule.Slots[ordinal]
 	configs := []RunConfig[I, O, R, E]{baseline, candidate}
@@ -215,14 +204,11 @@ func executePairSlot[I, O, R, E any](
 		configs[0], configs[1] = candidate, baseline
 	}
 	for _, config := range configs {
-		trials := executeSlot(runctx, config, ordinal/config.Plan.Repeats, slot.Repeat)
+		trials := executeSlot(run, config, ordinal/config.Plan.Repeats, slot.Repeat)
 		if config.ID == baseline.ID {
 			br[ordinal] = trials
 		} else {
 			cr[ordinal] = trials
-		}
-		if config.Plan.StopOnInfrastructure && trialInfrastructureFailure(trials[len(trials)-1]) {
-			cancel(errInfrastructureStopped)
 		}
 	}
 }

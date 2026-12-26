@@ -25,3 +25,12 @@ code, rollback or exactly-once external effects.
 The SavedView benchmark and the retained per-grader observation validation
 decision are recorded in [local decisions](local-remediation-decisions.md).
 Fresh decoding is intentional: mutable decoded values are not cached/shared.
+
+Each Run or RunPaired has a shared cancellation context. Workers check the
+attempt and then the run before admitting a target or grader. No user callback
+holds an admission lock. StopOnInfrastructure cancels active contexts at the
+first final infrastructure failure, before further reconciliation or cleanup.
+Admitted calls may execute after that instant. Cancellation is cooperative.
+Expect fewer calls and inspect per-slot statuses instead of inferring cost or
+completion from the schedule. See the [stop example](../README.md) and
+[execution contract](execution-contract.md).

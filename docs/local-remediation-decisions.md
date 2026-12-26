@@ -70,7 +70,7 @@ the state constants for expiration and cancellation.
 
 | Item | Decision and reason | Implementation evidence |
 |---|---|---|
-| D01 | Keep StopOnInfrastructure. Its GoDoc specifies final setup attempt after allowed retries; target failure alone is not an infrastructure class. Fixed categories determine stopping, never parsing host error text. | executeSlot and trialInfrastructureFailure; standalone and paired schedulers inspect final slot results. |
+| D01 | Keep StopOnInfrastructure. Its GoDoc specifies final setup attempt after allowed retries; target failure alone is not an infrastructure class. Fixed categories determine stopping, never parsing host error text. | runControl closes admission at failure detection in both schedulers before subsequent settlement and cleanup. |
 | D06 | Keep privacy-safe failure categories. Correlate private logs by trial/case/repeat/attempt identity; raw callback errors and outputs must not enter service diagnostics. | runner trial reasons; grader normalization; execution contract. |
 | D07 | Keep config safety bounds: repeats ≤10000, workers ≤1024, attempts ≤100, scheduled slots ≤1000000; scenario steps ≤10000. These bound counts, not total payload bytes, throughput or distributed capacity. | ValidateRunPlan, ValidateExperimentManifest and scenario validation. |
 | D10 | Keep cooperative scenario timeout beginning after initial encoding and before driver execution. Initial encoding and final sealing are outside that deadline. Host codec callbacks must terminate; detached goroutines would not provide hard cancellation. | RunScenario ordering of Encode, WithTimeout and sealing. |

@@ -1,6 +1,7 @@
 package evaly
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"sync"
@@ -307,8 +308,8 @@ func Run[I, O, R, E any](ctx context.Context, c RunConfig[I, O, R, E]) (Experime
 		repeat    int
 	}
 	jobs := make(chan job)
-	runctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
+	run := newRunControl(ctx, c.Plan)
+	defer run.cancel(nil)
 	workers := c.Plan.Concurrency
 	if life.Isolation == SerialShared {
 		workers = 1
@@ -320,11 +321,7 @@ func Run[I, O, R, E any](ctx context.Context, c RunConfig[I, O, R, E]) (Experime
 	for range workers {
 		wg.Go(func() {
 			for j := range jobs {
-				results[j.index] = executeSlot(runctx, c, j.caseIndex, j.repeat)
-				last := results[j.index][len(results[j.index])-1]
-				if c.Plan.StopOnInfrastructure && trialInfrastructureFailure(last) {
-					cancel(errInfrastructureStopped)
-				}
+				results[j.index] = executeSlot(run, c, j.caseIndex, j.repeat)
 			}
 		})
 	}
@@ -349,12 +346,13 @@ func Run[I, O, R, E any](ctx context.Context, c RunConfig[I, O, R, E]) (Experime
 }
 
 func runTrial[I, O, R, E any](
-	ctx context.Context,
+	run *runControl,
 	c RunConfig[I, O, R, E],
 	cs Case[I, R],
 	caseIndex int,
 	repeat, attempt int,
 ) TrialRecord {
+	ctx := run.ctx
 	var zeroEvidenceRecord EvidenceRecord
 	var zeroUsage Usage
 	id := c.ID + "/" + cs.ID + "/" + identityPart(repeat) + "/" + identityPart(attempt)
@@ -387,6 +385,7 @@ func runTrial[I, O, R, E any](
 		capture = mustValidatedCapture(c.Capture)
 		r.Status = SetupError
 		r.Reason = "unsupported_case_evidence"
+		run.fail()
 		finalizeTrialGrading(&r, c.Graders)
 		r.Evidence = capture.Seal()
 		r.States = append(r.States, "terminal")
@@ -398,25 +397,26 @@ func runTrial[I, O, R, E any](
 		r.States = append(r.States, "terminal")
 	}
 	if ctx.Err() != nil {
-		r.Status = Cancelled
-		r.Reason = "cancelled_before_prepare"
-		if errors.Is(context.Cause(ctx), errInfrastructureStopped) {
-			r.Status = InfrastructureStop
-			r.Reason = "infrastructure_stop"
-		}
+		r.Status, r.Reason = run.stopped()
 		finish()
 		return r
 	}
 	trialctx, cancel := context.WithTimeout(ctx, c.Plan.Timeout)
 	defer cancel()
 	env, prepared := prepareTrial(trialctx, c, id, &r)
+	if !prepared && (r.Status == Cancelled || attempt+1 == c.Plan.MaxAttempts) {
+		run.fail()
+	}
 	if prepared {
-		reservation, authorized := authorizeTrial(trialctx, ctx, c, id, &r)
+		reservation, authorized := authorizeTrial(trialctx, run, c, id, &r)
 		if authorized {
-			dispatchTrial(trialctx, ctx, c, cs, caseIndex, id, env, capture, reservation, &r)
+			dispatchTrial(trialctx, run, c, cs, caseIndex, id, env, capture, reservation, &r)
 		}
 	}
 	cleanupTrial(ctx, c, env, &r)
+	if r.Cleanup.State == failedState {
+		run.fail()
+	}
 	finish()
 	return r
 }
@@ -482,35 +482,29 @@ func validateProvenance(p Provenance) error {
 	return nil
 }
 
-func codecFailure[I, O, R, E any](c RunConfig[I, O, R, E], cs Case[I, R], repeat, attempt int) TrialRecord {
+func queuedTrial[I, O, R, E any](
+	c RunConfig[I, O, R, E],
+	index, repeat, attempt int,
+	status TrialStatus,
+	reason string,
+) TrialRecord {
+	cs := c.Dataset.record.Cases[index]
 	capture := mustValidatedCapture(c.Capture)
 	var r TrialRecord
 	r.ID = c.ID + "/" + cs.ID + "/" + identityPart(repeat) + "/" + identityPart(attempt)
 	r.CaseID, r.CaseRevision = cs.ID, cs.Revision
 	r.Repeat, r.Attempt, r.Seed = repeat, attempt, c.Plan.Seed+int64(repeat)
 	r.States = []string{"queued", "terminal"}
-	r.Status, r.Reason = SetupError, "codec_failure"
+	r.Status, r.Reason = status, reason
 	r.Cleanup.State = cleanupNotNeeded
 	r.Evidence = capture.Seal()
 	finalizeTrialGrading(&r, c.Graders)
 	return r
 }
 
-func trialInfrastructureFailure(r TrialRecord) bool {
-	if r.Status == SetupError || r.Status == BudgetExhausted || r.Cleanup.State == failedState || r.UsageError != "" {
-		return true
-	}
-	for _, g := range r.Grades {
-		if g.Status == GraderError {
-			return true
-		}
-	}
-	return false
-}
-
 func finalizeTrialGrading[I, O, R any](r *TrialRecord, graders []Grader[I, O, R]) {
 	r.GradingState = gradingComplete
-	reason := r.UsageError
+	reason := cmp.Or(r.GradingStopReason, r.UsageError)
 	if reason == "" && r.Status != Completed {
 		reason = r.Reason
 		if reason == "" {
@@ -529,10 +523,45 @@ func finalizeTrialGrading[I, O, R any](r *TrialRecord, graders []Grader[I, O, R]
 			r.SkippedGraders = append(r.SkippedGraders, SkippedGrader{Revision: g.Revision(), Reason: reason})
 		}
 	}
-	if len(r.SkippedGraders) > 0 || r.UsageError != "" {
+	if len(r.SkippedGraders) > 0 || r.UsageError != "" || r.GradingStopReason != "" {
 		r.GradingState = gradingPartial
 		r.GradingStopReason = reason
 	}
 }
 
-var errInfrastructureStopped = errors.New("evaly: infrastructure stop")
+// All workers use the same cancel cause. The final Err read is the admission
+// point, even if cancellation has not propagated to the attempt context yet.
+type runControl struct {
+	ctx    context.Context
+	cancel context.CancelCauseFunc
+	stop   bool
+	cause  error
+}
+
+func newRunControl(ctx context.Context, p RunPlan) *runControl {
+	shared, cancel := context.WithCancelCause(ctx)
+	return &runControl{
+		ctx:    shared,
+		cancel: cancel,
+		stop:   p.StopOnInfrastructure,
+		cause:  errors.New("evaly: infrastructure stop"),
+	}
+}
+
+func (run *runControl) admit(attempt context.Context) bool {
+	return attempt.Err() == nil && run.ctx.Err() == nil
+}
+
+func (run *runControl) fail() {
+	if run.stop {
+		run.cancel(run.cause)
+	}
+}
+
+func (run *runControl) stopped() (TrialStatus, string) {
+	// Compare identity only. Matching wrapped or upstream causes would mislabel external cancellation.
+	if context.Cause(run.ctx) == run.cause { //nolint:errorlint // Match identity only.
+		return InfrastructureStop, "infrastructure_stop"
+	}
+	return Cancelled, "cancelled_before_prepare"
+}

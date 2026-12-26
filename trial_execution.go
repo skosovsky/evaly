@@ -10,7 +10,7 @@ func prepareTrial[I, O, R, E any](
 ) (E, bool) {
 	r.States = append(r.States, "preparing")
 	env, err := c.Lifecycle.Prepare(trialctx, id)
-	if err == nil {
+	if err == nil && trialctx.Err() == nil {
 		err = c.Lifecycle.Reset(trialctx, env)
 	}
 	if err != nil || trialctx.Err() != nil {
@@ -38,7 +38,7 @@ func cleanupTrial[I, O, R, E any](ctx context.Context, c RunConfig[I, O, R, E], 
 }
 
 func authorizeTrial[I, O, R, E any](
-	trialctx, ctx context.Context,
+	trialctx context.Context, run *runControl,
 	c RunConfig[I, O, R, E],
 	id string,
 	r *TrialRecord,
@@ -53,18 +53,22 @@ func authorizeTrial[I, O, R, E any](
 			if trialctx.Err() != nil {
 				r.Status = Cancelled
 			}
+			run.fail()
 			return reservation, false
 		}
 	}
-	if trialctx.Err() != nil {
+	if !run.admit(trialctx) {
+		run.fail()
 		if c.Budget != nil {
-			releaseCtx, done := context.WithTimeout(context.WithoutCancel(ctx), c.Plan.CleanupTimeout)
-			if e := c.Budget.Release(releaseCtx, reservation); e != nil {
+			releaseCtx, done := context.WithTimeout(context.WithoutCancel(run.ctx), c.Plan.CleanupTimeout)
+			if e := c.Budget.Release(releaseCtx, reservation); e != nil || releaseCtx.Err() != nil {
 				r.UsageError = "release_failure"
+				run.fail()
 			}
 			done()
 		}
 		r.Status = Cancelled
+		r.Reason = "cancelled_before_dispatch"
 		return reservation, false
 	}
 	if c.Budget != nil {
@@ -74,10 +78,12 @@ func authorizeTrial[I, O, R, E any](
 			if trialctx.Err() != nil {
 				r.Status = Cancelled
 			}
+			run.fail()
 			return reservation, false
 		}
 	}
-	if trialctx.Err() != nil {
+	if !run.admit(trialctx) {
+		run.fail()
 		r.Status = Cancelled
 		r.Reason = "cancelled_before_dispatch"
 		return reservation, false
@@ -86,7 +92,7 @@ func authorizeTrial[I, O, R, E any](
 }
 
 func dispatchTrial[I, O, R, E any](
-	trialctx, ctx context.Context,
+	trialctx context.Context, run *runControl,
 	c RunConfig[I, O, R, E],
 	cs Case[I, R],
 	caseIndex int,
@@ -111,30 +117,65 @@ func dispatchTrial[I, O, R, E any](
 			Budget:       c.Budget,
 		},
 	)
-	r.TargetUsage = out.Usage
-	if !finiteNonnegative(out.Usage.Units) {
-		r.TargetUsage = Usage{Known: false, Units: 0}
-		r.UsageError = "invalid_usage"
-	}
-	if c.Budget != nil {
-		usagectx, done := context.WithTimeout(context.WithoutCancel(ctx), c.Plan.CleanupTimeout)
-		if e := c.Budget.Reconcile(usagectx, reservation, r.TargetUsage); e != nil {
-			r.UsageError = "reconciliation_failure"
-		}
-		done()
-	}
 	r.Status = Completed
 	if err != nil {
 		r.Status = TargetError
 		r.Reason = "target_failure"
 	}
-	if trialctx.Err() != nil {
+	if !run.admit(trialctx) {
 		r.Status = Cancelled
 		r.Reason = "target_cancelled"
 	}
+	r.TargetUsage = out.Usage
+	if !finiteNonnegative(out.Usage.Units) {
+		r.TargetUsage = Usage{Known: false, Units: 0}
+		r.UsageError = "invalid_usage"
+		run.fail()
+	}
+	if c.Budget != nil && r.TargetUsage.Known && r.TargetUsage.Units > reservation.Units {
+		run.fail()
+		r.UsageError = "reconciliation_failure"
+	}
 	r.States = append(r.States, "collecting")
 	evidence := capture.Seal()
-	if r.Status == Completed {
-		gradeTrial(trialctx, ctx, c, caseIndex, out.Output, evidence, r)
+	missing := r.Status == Completed && c.CriticalEvidence && evidence.State != sealedState
+	if missing {
+		run.fail()
+		r.Reason = "critical_evidence_loss"
+		r.GradingStopReason = "projection_unavailable"
+	}
+	if c.Budget != nil {
+		reconcileTarget(trialctx, run, c, reservation, r)
+	}
+	if missing && r.UsageError == "" {
+		r.UsageError = r.GradingStopReason
+	}
+	if r.Status == Completed && !missing && (r.UsageError == "" || !run.stop) {
+		gradeTrial(trialctx, run, c, caseIndex, out.Output, evidence, r)
+	}
+}
+
+func reconcileTarget[I, O, R, E any](
+	trialctx context.Context,
+	run *runControl,
+	c RunConfig[I, O, R, E],
+	reservation Reservation,
+	r *TrialRecord,
+) {
+	ctx, done := context.WithTimeout(context.WithoutCancel(run.ctx), c.Plan.CleanupTimeout)
+	defer done()
+	err := c.Budget.Reconcile(ctx, reservation, r.TargetUsage)
+	if r.Status == Completed && (!run.stop || (r.UsageError == "" && r.GradingStopReason == "")) &&
+		!run.admit(trialctx) {
+		r.Status = Cancelled
+		if r.Reason == "" {
+			r.Reason = gradingCancelled
+			r.GradingStopReason = r.Reason
+		}
+		run.fail()
+	}
+	if (err != nil || ctx.Err() != nil) && r.UsageError == "" {
+		run.fail()
+		r.UsageError = "reconciliation_failure"
 	}
 }

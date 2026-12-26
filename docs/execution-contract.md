@@ -62,12 +62,46 @@ are unsupported. Consumers and generated schemas are updated without legacy read
 
 ## Stop semantics and scenarios
 
-StopOnInfrastructure means stop future target dispatch on setup, cleanup, grader,
-budget or usage-accounting failure; quality assertions alone never trigger it.
-In-flight work receives cooperative cancellation. Every scheduled slot retains a
-trial record, including explicit infrastructure_stop for undispatched slots.
-Setup retries finish before applying final-attempt stop policy; cleanup failure
-prevents retrying against a possibly contaminated environment.
+Run and RunPaired each have one cancellation context for admission. The first
+cancellation wins. External cancellation closes admission regardless of policy.
+With StopOnInfrastructure enabled, the first final infrastructure failure cancels
+the run as soon as it is detected, before any subsequent settlement or cleanup.
+This includes failed setup after allowed attempts, grading or projection errors,
+loss of critical evidence on target success, budget refusal, accounting failure
+and cleanup failure. Expiry during setup, authorization or grading closes
+admission before releasing any unclaimed reservation. A failed assertion or a
+TargetError alone leaves admission open. With the flag off, infrastructure
+failures stay local.
+
+The final successful check of the shared context after the attempt check admits
+a target or grader. Previously admitted callbacks may still start or finish and
+must cooperate with cancellation. No lock spans a host callback. Retain the
+triggering failure, dispatched grades and usage. Unstarted slots retain
+infrastructure_stop and skipped grader reasons when infrastructure won, or
+cancelled for external cancellation. Active attempts retain their own outcomes.
+A grader admitted before cancellation can return a valid result with no error.
+Preserve it and its receipt, but mark a trial interrupted during grading as
+cancelled so the result cannot contribute to quality. This also applies to
+cancellation during projection, authorization or between graders, even if the
+cancelled trial is the last slot. The experiment is incomplete. Already
+dispatched grades and their receipts remain available. If external cancellation
+interrupts grading during settlement, keep both the cancellation and any
+settlement error. Cancellation caused by the trial's own failure does not
+replace that failure.
+
+Status records cancellation independently of Reason. Keep critical_evidence_loss
+as the target diagnostic when cancellation follows that loss. UsageError records
+the first accounting failure, including a target settlement failure. When
+grading stops for a separate reason, GradingStopReason and skipped graders
+retain that reason (for example grader_reconciliation_failure). A failed
+projection alone still sets UsageError to projection_unavailable. The record
+summarizes failures. Reconcile every outstanding ID with the host ledger. A failed or malformed
+response remains a GraderError. Standalone Assess keeps its own deadline rules.
+
+Only failed preparation (Prepare or Reset) can retry, after successful cleanup
+while the run is open. A failed cleanup always prevents retry. Reconciliation
+and cleanup each use a fresh detached context bounded by CleanupTimeout.
+See [budget recovery](budget.md) for outstanding reservations.
 
 ScenarioStep.Step receives ScenarioContext {Seed, Mode, Step}; Step is zero based.
 Driver Revision and this execution context are provenance. The scenario wire format

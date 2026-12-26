@@ -57,3 +57,18 @@ receipts alike. Total-only receipts cannot fabricate input/output counters. Rate
 units, upward rounding and bounds are explicit; failures return unknown usage and
 retain the claimed liability. Only final cumulative source snapshots are converted.
 See the [composition contract](composition-contract.md).
+
+Run and RunPaired check cancellation between Reserve and Claim for each target
+and grader. Only a successful reservation known never to have reached Claim is
+released on cancellation. Once Claim is attempted, a lost reply or cancellation
+before admission leaves the full liability with the host (D02/D03). Match the
+trial ID plus `/target` or `/grader/<grader ID>` to the authoritative ledger
+before settling. Evaly neither sends the callback again nor releases that claim.
+When enabled, an infrastructure stop closes admission before settling dispatched
+work. Release, Reconcile and Cleanup each have a separate detached context with
+a CleanupTimeout limit. A failed settlement requires host investigation.
+
+When a target or grader reports known usage above its reservation, the run
+already knows the bound was violated. StopOnInfrastructure closes admission
+before Reconcile. The trial retains the receipt and the host still receives it
+for settlement, even when the budget rejects the amount.
