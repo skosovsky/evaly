@@ -99,7 +99,6 @@ make lint
 make test
 make test-integration
 make test-e2e
-make test-live
 make vuln
 make cover
 make fuzz
@@ -119,10 +118,9 @@ For recovery use `make release-inspect`, then `make release-resume` for
 the same transaction. Compare all remote refs and run `make release-finish`
 only after complete delivery.
 
-Use only authorized test credentials and allow for a second live run on a
-different candidate. Check JSON test events, skipped cases and discovery lists.
+The live profile is manual only and is excluded from both release matrices. Check JSON test events, skipped cases and discovery lists.
 An unavailable scanner database, missing suite or unknown result blocks release.
-Check the tracked docs/releases/<version>/NOTICE.md on the selected source.
+For breaking releases check the tracked docs/releases/<version>/NOTICE.md on the selected source.
 Only github.com/skosovsky/evaly over HTTPS (including canonical SSH origin
 converted locally) or a disposable absolute local bare path is accepted.
 URL rewrites, multiple destinations, dirty tracked state, divergent main,

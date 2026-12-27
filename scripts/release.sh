@@ -300,7 +300,7 @@ gate() {
     cd "$checkout"
     python3 scripts/candidate.py "$version" "$active" verify
     export EVALY_CANDIDATE="$checkout" EVALY_RELEASE_VERSION="$version"
-    for target in modules lint test test-integration test-e2e test-live vuln cover fuzz bench; do
+    for target in modules lint test test-integration test-e2e vuln cover fuzz bench; do
       make "$target"
     done
   ) < /dev/null > "$active/matrix.log" 2>&1

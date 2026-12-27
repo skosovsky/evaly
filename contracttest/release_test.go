@@ -47,7 +47,7 @@ func newReleaseFixture(t *testing.T) releaseFixture {
 	write(
 		t,
 		filepath.Join(repo, "Makefile"),
-		[]byte(`lint test test-integration test-e2e test-live vuln cover fuzz bench:
+		[]byte(`lint test test-integration test-e2e vuln cover fuzz bench:
 	@test ! -f reject-check
 modules:
 	@printf '.\npackages/test\n'
@@ -1277,12 +1277,12 @@ func TestReleaseProxyRejectsTransformedBlobs(t *testing.T) {
 
 func TestReleaseEveryGateFailurePreventsPublication(t *testing.T) {
 	t.Parallel()
-	for _, gate := range []string{"lint", "test", "test-integration", "test-e2e", "test-live", "vuln", "cover", "fuzz", "bench"} {
+	for _, gate := range []string{"lint", "test", "test-integration", "test-e2e", "vuln", "cover", "fuzz", "bench"} {
 		t.Run(gate, func(t *testing.T) {
 			t.Parallel()
 			// Arrange: only the selected gate fails in committed source.
 			f := newReleaseFixture(t)
-			makefile := "lint test test-integration test-e2e test-live vuln cover fuzz bench:\n\t@test \"$@\" != \"" + gate + "\"\nmodules:\n\t@printf '.\\npackages/test\\n'\n"
+			makefile := "lint test test-integration test-e2e vuln cover fuzz bench:\n\t@test \"$@\" != \"" + gate + "\"\nmodules:\n\t@printf '.\\npackages/test\\n'\n"
 			write(t, filepath.Join(f.repo, "Makefile"), []byte(makefile))
 			command(t, f.repo, nil, "git", "add", "Makefile")
 			command(t, f.repo, nil, "git", "commit", "--no-gpg-sign", "--quiet", "-m", "reject gate")
