@@ -14,6 +14,8 @@
 | Как обновить версию | [Публикация](release.md), [регламент](release/runbook.md), [артефакты](migration.md), [переход на v0.5.0](releases/v0.5.0/NOTICE.md) |
 | Где зафиксированы решения | [Модули](decisions/0001-modules.md), [старые архивы](decisions/0002-archives.md), [решения T09](local-remediation-decisions.md) |
 
+[Аудит и параметры облачного окружения](ai-native-audit.md)
+
 ## Задачи
 
 Перед началом выбери свободный четырёхзначный номер в [tasks/](tasks/).
