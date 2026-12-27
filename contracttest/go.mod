@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
-	github.com/skosovsky/evaly v0.5.0
+	github.com/skosovsky/evaly v0.5.1
 	golang.org/x/mod v0.44.0
 )
 
@@ -13,5 +13,3 @@ require (
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/tools v0.54.0 // indirect
 )
-
-replace github.com/skosovsky/evaly => ..

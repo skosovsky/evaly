@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/skosovsky/contexty v0.14.2
-	github.com/skosovsky/evaly v0.5.0
+	github.com/skosovsky/evaly v0.5.1
 	github.com/skosovsky/flowy v0.16.1
 	github.com/skosovsky/flowy/integration/toolsy v0.16.1
 	github.com/skosovsky/guardy v0.16.1
@@ -45,5 +45,3 @@ require (
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 )
-
-replace github.com/skosovsky/evaly => ../..
