@@ -22,6 +22,7 @@ func TestIntegrationFirstExample(t *testing.T) {
 			"GOSUMDB=sum.golang.org",
 		}
 		// Act / Assert.
+		checkFirstExample(t, env, published, "", "h1:pLaF1DN1w8obfZJSU+IJ+PWfpZAGB96gE1aIdtVJMmQ=")
 		checkFirstExample(t, env, baseline, "", "h1:328EjAU5+4ruee7uCG6Glu3O0SHDR3ePr2djm8Ht7RU=")
 	})
 	t.Run("candidate", func(t *testing.T) {

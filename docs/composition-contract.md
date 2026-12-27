@@ -88,7 +88,7 @@ production service availability or model accuracy.
 
 All profiles use GOWORK=off. Archive consumers permit no replacements.
 Only the two source profiles substitute the indexed core and the exact
-SDK checkouts. Development modules require core v0.4.3 with relative
+SDK checkouts. Development modules require core v0.5.0 with relative
 replacements. Release preparation aligns the three versions in isolation.
 Never use new fixtures to test historical API availability.
 

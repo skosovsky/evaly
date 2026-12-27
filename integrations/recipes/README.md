@@ -15,7 +15,7 @@ make test-integration
 make test-e2e
 ```
 
-Development requires evaly v0.4.3 and replaces it with the checkout.
+Development requires evaly v0.5.0 and replaces it with the checkout.
 The tested combination is prompty v0.18.3, metry v0.11.1, OTel v1.48.0
 and otelhttp v0.73.0. Check the final application with `GOWORK=off go list -m all`
 and `go mod graph`. Another import can raise the SDK selected by Go.

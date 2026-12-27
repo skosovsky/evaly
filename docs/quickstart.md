@@ -7,7 +7,7 @@ with that file. The published minimum for this example is v0.4.3.
 ```sh
 export GOWORK=off
 go mod init example.invalid/first
-go get github.com/skosovsky/evaly@v0.4.3
+go get github.com/skosovsky/evaly@v0.5.0
 go test -count=1 -v -run '^ExampleRun$' .
 ```
 

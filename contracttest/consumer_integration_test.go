@@ -17,6 +17,7 @@ const (
 	corePath   = "github.com/skosovsky/evaly"
 	recipePath = corePath + "/integrations/recipes"
 	baseline   = "v0.4.3"
+	published  = "v0.5.0"
 	rc         = "v0.5.0-rc.1"
 )
 
@@ -52,8 +53,11 @@ func TestIntegrationConsumerMatrix(t *testing.T) {
 			if len(missing) != 0 {
 				t.Fatalf("missing capabilities: %v", missing)
 			}
-			want := consumerVersions(rc)
-			want[corePath] = baseline
+			version := published
+			if os.Getenv("EVALY_CANDIDATE") == repoRoot(t) {
+				version = os.Getenv("EVALY_RELEASE_VERSION")
+			}
+			want := consumerVersions(version)
 			delete(want, recipePath)
 			before := checkGraph(t, work, env, want, true)
 			runRecipes(t, work, env, "./...", true)
@@ -162,7 +166,7 @@ func prepareConsumer(t *testing.T, mode string) (string, []string) {
 	}
 	core := filepath.Join(t.TempDir(), "core")
 	copyConsumer(t, repoRoot(t), core)
-	command(t, work, env, "go", "mod", "edit", "-require="+corePath+"@"+baseline, "-replace="+corePath+"="+core)
+	command(t, work, env, "go", "mod", "edit", "-replace="+corePath+"="+core)
 	for _, sdk := range []struct{ name, supported, unsupported string }{
 		{"prompty", "4773765a67a1f259d3998615f51b481185a2a20a", "860146dd6e74154abbaad415d9a44e112a05c16d"},
 		{"metry", "9e6f2dedd799d4e6b7594388767ac20f055451ef", "bd61e299a084880437fc79639c2ea14ad75b54a5"},

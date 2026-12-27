@@ -6,18 +6,18 @@ Core has no third-party dependencies, network calls, API keys or harness require
 
 Moving from v0.4.3 to v0.5.0? Follow the [upgrade guide](docs/releases/v0.5.0/NOTICE.md)
 before reading historical comparisons, resuming exports or updating recipes.
-The checkout uses local module replacements. Install v0.5.0 only when
-all three [release tags](docs/release.md) are available.
+The checkout uses local module replacements. The [v0.5.0 release](docs/release.md)
+publishes all three modules without replacements.
 
 Start with [ExampleRun](quickstart_test.go). It uses Go 1.27.5, local data
 and no services. For a new module, copy the entire [quickstart_test.go](quickstart_test.go)
 file into an empty directory. Run these commands there to test against the
-published minimum for this example.
+published v0.5.0 release.
 
 ```sh
 export GOWORK=off
 go mod init example.invalid/first
-go get github.com/skosovsky/evaly@v0.4.3
+go get github.com/skosovsky/evaly@v0.5.0
 go test -count=1 -v -run '^ExampleRun$' .
 ```
 
