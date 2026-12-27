@@ -1,6 +1,9 @@
 override GIT_ALLOW_PROTOCOL := https:file
 export GIT_ALLOW_PROTOCOL
 export GOWORK := off
+export GOTOOLCHAIN := local
+export CGO_ENABLED := 1
+export PATH := $(CURDIR)/.tools/bin:$(CURDIR)/.tools/go$(shell awk '$$1=="go" {print $$2}' go.mod)/bin:$(PATH)
 MODULES := $(sort $(patsubst ./%,%,$(shell find . -type d \( -name '.*' ! -name '.' -o -name vendor \) -prune -o -type f -name go.mod -exec dirname {} \;)))
 
 .PHONY: test test-integration test-e2e test-live cover bench fuzz
@@ -66,4 +69,28 @@ vuln:
 	for module in $(MODULES); do \
 		printf '[vuln] %s\n' "$$module"; \
 		(cd "$$module" && govulncheck -db "$$db" ./...) || exit $$?; \
+	done
+
+.PHONY: setup build fmt check run vet manifests
+setup:
+	bash scripts/setup.sh
+
+build vet manifests fmt:
+	@set -e; for module in $(MODULES); do \
+		printf '\n[%s] %s\n' "$@" "$$module"; \
+		(cd "$$module"; case "$@" in \
+			build) go build ./... ;; \
+			vet) go vet ./... ;; \
+			manifests) go mod tidy -diff && go mod verify ;; \
+			fmt) golangci-lint fmt ./... ;; \
+		esac); \
+	done
+
+run:
+	go test -count=1 -v -run '^ExampleRun$$' .
+
+check: manifests build vet lint
+	@set -e; for module in $(MODULES); do \
+		printf '\n[check] %s\n' "$$module"; \
+		(cd "$$module" && go test -timeout=45m ./...); \
 	done
