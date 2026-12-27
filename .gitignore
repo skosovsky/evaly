@@ -6,3 +6,20 @@ vendor/
 .cursor/
 .serena/
 .cache/
+
+# Local configuration and editors
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+*.swp
+Thumbs.db
+
+# Checkout-local tools and Go output
+.tools/
+/bin/
+/evaly
+*.prof
+*.pprof
+*.coverprofile
