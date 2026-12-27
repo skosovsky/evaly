@@ -7,6 +7,11 @@ inventory and an independent Go parser.
 
 | Command | Scope |
 |---|---|
+| `make setup` | Install pinned tools, download dependencies and compare freshly generated schemas. |
+| `make check` | Check manifests, build, vet, lint and run ordinary cacheable tests for every module. |
+| `make build` / `make vet` | Compile all packages / run go vet in each module. |
+| `make run` | Execute the local ExampleRun and check its output. |
+| `make fmt` | Apply configured Go formatters including goimports. Review the diff. |
 | `make modules` | Automatic development and release inventory. |
 | `make lint` | Verify config, formatting diff and strict lint in every module. |
 | `make test` | Fresh ordinary tests with race; schemas, conformance, Make/release fixtures and recipe unit checks. |
@@ -45,7 +50,7 @@ database versions. The live profile has no suite at this revision.
 ## Prerequisites and modules
 
 Use Go 1.27.5, golangci-lint 2.16.0, Bash, Git, Make, Python 3.9+, govulncheck v1.11.0 and a C compiler for race.
-Go manifests require 1.27.5. Make uses tools from PATH; CI pins their versions.
+Go manifests require 1.27.5. Make puts checkout-local tools first on PATH. CI runs the same setup and check targets before the uncached race and tagged suites.
 Module dependencies and the pinned source-matrix commits require network access
 unless already available through normal caches. Missing required tools, SDK APIs,
 resolution or network prerequisites fail; tests do not skip them. The library itself requires no Python, database or Docker runtime. Docker is only used to reproduce
@@ -59,10 +64,8 @@ current core. Future releases publish every discovered module; see
 [release](release.md) for source/candidate semantics and historical root-only tags.
 
 ```sh
-make modules | while IFS= read -r module; do
-  (cd "$module" && go mod download) || exit "$?"
-done
-make lint
+make setup
+GOPROXY=off make check
 make test
 make test-integration
 make test-e2e

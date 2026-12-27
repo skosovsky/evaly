@@ -217,11 +217,17 @@ to the supplied JSON protocol, not any vendor SDK. Optional packages live in the
 same module because they introduce no third-party dependencies; core never imports
 them. Consumers choose what to import.
 
-CI pins Go 1.27.5 and golangci-lint v2.16.0; module manifests require Go 1.27.5.
+See the [documentation index](docs/README.md) and [agent instructions](AGENTS.md).
+On minimal Debian or Ubuntu run `bash scripts/setup.sh` as root first. On macOS
+install Go 1.27.5, Git, Make, Python 3.9+ and the Xcode command line tools.
+Setup installs golangci-lint v2.16.0 and govulncheck v1.11.0 under .tools/bin.
 Make discovers all modules, excluding hidden directories and vendor, and uses
-`GOWORK=off`. Install Python 3.9+, govulncheck v1.11.0 and the pinned tools on PATH before running:
+`GOWORK=off`. Use these commands from the repository root.
 
 ```sh
+make setup
+make check
+make run
 make modules
 make lint
 make test
@@ -232,11 +238,9 @@ make bench
 make cover
 make fuzz     # separate 30-second campaign per target
 make vuln
-make test-live # opt-in; no live-provider test is currently implemented
 ```
 
-The CI sequence is lint, fresh race unit tests, integration and e2e in that
-order. See [verification](docs/verification.md) for profiles, SDK source pins,
+CI runs setup, check, fresh race unit tests, integration and e2e in that order. See [verification](docs/verification.md) for profiles, SDK source pins,
 prerequisites and the platform evidence. Schema generation is a direct command:
 `go run ./internal/schemagen`; drift is checked by contract tests. Create local
 CLI fixtures with `go run ./cmd/evaly fixture --store /tmp/evaly-fixtures --id baseline`.
